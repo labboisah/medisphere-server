@@ -73,7 +73,7 @@ Installation administrators can view safe source/revision, last verification, sn
 
 The current MediSphere installation has no canonical branch-usage counter or transactional branch-creation boundary, so `branch_management` is a capability only; this pilot does not invent or enforce a numeric branch limit. Define and test a product-owned atomic usage check before publishing any limit grant. Platform-account broker/outbox delivery is also out of scope for this direct installation pilot.
 
-The working checkout temporarily resolves `kernelbridge/licensing-client-laravel` from the adjacent `../kernelbridge-license/packages/laravel` path. This is only for local integration testing; it is not a deployable package source. Replace it with a tested immutable package release before any deployment.
+Composer resolves `kernelbridge/licensing-client-laravel` from the `laravel-package` branch of `labboisah/kernelbridge-license`; `composer.lock` pins the exact upstream commit, so installs do not require a sibling checkout. This branch is not yet a production release. Use a reviewed, tagged package release before production deployment.
 
 The tests use generated test signing keys and a fake KernelBridge response, so they do not prove a real account activation. The local MediSphere environment now trusts the active KernelBridge Ed25519 public key through `KERNELBRIDGE_ENTITLEMENT_PUBLIC_KEYS`, indexed by key ID; this key was checked against the configured KernelBridge signer. Provision the matching trusted public key for every deployment before activation and update the map before any signing-key rotation. Unknown keys fail closed.
 

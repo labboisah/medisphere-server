@@ -10,7 +10,7 @@
         "barryvdh/laravel-dompdf": "^3.1",
         "diglactic/laravel-breadcrumbs": "^10.0",
         "doctrine/dbal": "^4.4",
-        "kernelbridge/licensing-client-laravel": "^1.2",
+        "kernelbridge/licensing-client-laravel": "dev-laravel-package as 1.2.3",
         "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.2",
         "laravel/tinker": "^2.10.1",
@@ -92,11 +92,9 @@
     "prefer-stable": true,
     "repositories": {
         "kernelbridge": {
-            "type": "path",
-            "url": "../kernelbridge-license/packages/laravel",
-            "options": {
-                "symlink": false
-            }
+            "type": "vcs",
+            "url": "https://github.com/labboisah/kernelbridge-license.git",
+            "only-branches": ["laravel-package"]
         }
     }
 }

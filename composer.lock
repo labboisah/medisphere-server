@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "08f90f0e3f01fed3310340d2870388e4",
+    "content-hash": "b00762331db2f3f05d336864112c2f1d",
     "packages": [
         {
             "name": "barryvdh/laravel-dompdf",
@@ -1572,11 +1572,17 @@
         },
         {
             "name": "kernelbridge/licensing-client-laravel",
-            "version": "1.2.1",
+            "version": "dev-laravel-package",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/labboisah/kernelbridge-license.git",
+                "reference": "12e752bca216c362f86f1d1f0e175e9787abe7a5"
+            },
             "dist": {
-                "type": "path",
-                "url": "../kernelbridge-license/packages/laravel",
-                "reference": "127736153fafaa462e1d58ffdb73e144e7944b11"
+                "type": "zip",
+                "url": "https://api.github.com/repos/labboisah/kernelbridge-license/zipball/12e752bca216c362f86f1d1f0e175e9787abe7a5",
+                "reference": "12e752bca216c362f86f1d1f0e175e9787abe7a5",
+                "shasum": ""
             },
             "require": {
                 "laravel/framework": "^12.0 || ^13.0",
@@ -1613,10 +1619,11 @@
                 "proprietary"
             ],
             "description": "Reusable Laravel client for KernelBridge licensing, subscriptions and entitlements.",
-            "transport-options": {
-                "symlink": false,
-                "relative": true
-            }
+            "support": {
+                "source": "https://github.com/labboisah/kernelbridge-license/tree/laravel-package",
+                "issues": "https://github.com/labboisah/kernelbridge-license/issues"
+            },
+            "time": "2026-11-16T18:47:43+00:00"
         },
         {
             "name": "laravel/framework",
@@ -9427,9 +9434,18 @@
             "time": "2025-11-17T20:03:58+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "kernelbridge/licensing-client-laravel",
+            "version": "dev-laravel-package",
+            "alias": "1.2.3",
+            "alias_normalized": "1.2.3.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "kernelbridge/licensing-client-laravel": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
