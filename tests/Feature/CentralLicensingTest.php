@@ -602,7 +602,15 @@ class CentralLicensingTest extends TestCase
     public function test_platform_account_activation_stores_credential_and_exposes_only_safe_status(): void
     {
         $uuid = $this->cache->state()->installation_identifier;
-        $signed = $this->platformSnapshot(['platform_account_link_uuid' => 'link-1', 'licensing_mode' => 'platform_account']);
+        $signed = $this->platformSnapshot([
+            'platform_account_link_uuid' => 'link-1',
+            'licensing_mode' => 'platform_account',
+            'entitlements' => [
+                ['key' => 'core', 'name' => 'Core', 'enabled' => true, 'limit' => null],
+                ['key' => 'doctor', 'name' => 'Doctor', 'enabled' => true, 'limit' => null],
+                ['key' => 'pharmacy', 'name' => 'Pharmacy', 'enabled' => true, 'limit' => null],
+            ],
+        ]);
         Http::fake(['*' => Http::response(['success' => true, 'data' => $this->exchangeBody($uuid, $signed)], 201)]);
 
         $this->post('/license', ['activation_code' => 'KBI-PLATFORM', 'server_url' => 'https://licensing.test'])
@@ -616,6 +624,15 @@ class CentralLicensingTest extends TestCase
         $state = $this->cache->state();
         $this->assertSame('installation_bearer', $state->credential_kind);
         $this->assertSame($uuid.'.platform-secret', $state->encrypted_installation_credential);
+        $this->assertSame('general_clinic', data_get($state->entitlement_payload, 'subscription.primary_package'));
+        $this->assertSame(['general_clinic', 'pharmacy'], app(CentralLicenseService::class)->selectedPackages());
+        $this->assertSame('General Clinic', data_get($state->entitlement_payload, 'configuration.packages.0.name'));
+        $this->assertTrue(app(ProductEntitlementService::class)->moduleEnabled('doctor'));
+        $this->assertTrue(app(ProductEntitlementService::class)->moduleEnabled('pharmacy'));
+        $this->get('/installation/setup')->assertOk()
+            ->assertSee('General Clinic')
+            ->assertSee('Pharmacy')
+            ->assertSee('Doctor');
         $diagnostics = app(ProductEntitlementService::class)->diagnostics();
         $this->assertSame('platform_account', $diagnostics['activation_source']);
         $this->assertSame('platform_account', $diagnostics['licensing_mode']);
@@ -704,12 +721,12 @@ class CentralLicensingTest extends TestCase
         $this->assertSame('legacy_key', app(ProductEntitlementService::class)->diagnostics()['activation_source']);
     }
 
-    public function test_platform_account_page_supports_code_only_and_legacy_binding(): void
+    public function test_platform_account_page_explains_the_installation_id_for_bound_codes(): void
     {
         Http::fake();
         $this->get('/license/platform-account')->assertOk()
             ->assertSee('name="installation_uuid"', false)
-            ->assertSee('Leave this blank for newly generated server activation codes.')
+            ->assertSee('Required for codes issued for a registered server.')
             ->assertSee('name="activation_code"', false);
         Http::assertNothingSent();
     }
@@ -823,6 +840,19 @@ class CentralLicensingTest extends TestCase
             'license_status' => 'active',
             'subscription_uuid' => 'subscription-platform-test',
             'plan' => ['uuid' => 'plan-platform-test', 'name' => 'Test'],
+            'primary_package' => 'general_clinic',
+            'selected_packages' => ['general_clinic', 'pharmacy'],
+            'configuration' => [
+                'schema_version' => 1,
+                'revision' => 1,
+                'primary_package' => 'general_clinic',
+                'entitlements' => [['key' => 'core', 'name' => 'Core', 'enabled' => true, 'limit' => null]],
+                'packages' => [
+                    ['key' => 'general_clinic', 'name' => 'General Clinic', 'features' => [['key' => 'doctor', 'name' => 'Doctor']]],
+                    ['key' => 'pharmacy', 'name' => 'Pharmacy', 'features' => [['key' => 'pharmacy', 'name' => 'Pharmacy']]],
+                ],
+                'features' => [['key' => 'doctor', 'name' => 'Doctor'], ['key' => 'pharmacy', 'name' => 'Pharmacy']],
+            ],
             'expires_at' => now()->addYear()->toIso8601String(),
             'grace_expires_at' => null,
             'entitlements' => [['key' => 'core', 'name' => 'Core', 'enabled' => true, 'limit' => null]],

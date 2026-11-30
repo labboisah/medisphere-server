@@ -63,9 +63,11 @@ The highest local role is:
 administrator
 ```
 
-## MediSphere licensing SDK integration pilot
+## MediSphere platform-account activation
 
-The local MediSphere pilot renders the SDK-owned KernelBridge-branded activation screen and uses its installation-code flow. It accepts a one-time code, the SDK exchanges it without a product API credential, and KernelBridge returns an installation-bound bearer credential plus an Ed25519-signed entitlement snapshot. The product server enforces each module at the existing route and domain-service checks; user roles, permissions, and tenant/resource authorization remain independent.
+MediSphere owns the platform-account activation screen. The installation administrator enters the code issued for the registered server and its Platform installation ID when the code is bound to that server. The server delegates code exchange, signature verification, local credential storage, periodic verification, and deactivation to the KernelBridge licensing SDK; KernelBridge remains authoritative for activation, entitlements, expiry, and renewal.
+
+The Ed25519-signed installation snapshot carries the account's primary and selected packages, package configuration, features, and entitlements. The SDK preserves that verified data in the local cache for the installation setup screen and module gates. Older snapshots may omit package metadata and remain compatible. Runtime module access is still decided by signed entitlement grants; package names and display configuration are not authorization keys. User roles, permissions, and tenant/resource authorization remain independent.
 
 The MediSphere catalog in `config/entitlement_framework.php` defines stable `medisphere.module.*` capability keys and exports the shared catalog structure through `ProductEntitlementService::catalog()`. When the verified snapshot contains `entitlement_framework`, those grants are authoritative and missing keys are denied; MediSphere never falls back to legacy flat module entitlements for that snapshot. Older snapshots without the extension continue using the existing flat module keys. Keep `ENTITLEMENT_FRAMEWORK_SNAPSHOT_ENABLED` disabled until the matching catalog is published and Direct plan mappings are populated in KernelBridge. Plans and package display labels are not runtime authorization keys.
 
