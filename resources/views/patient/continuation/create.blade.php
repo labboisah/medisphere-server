@@ -2,7 +2,7 @@
 
 @section('title', 'Create.Blade')
 @section('page-title', 'Create.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Write to Continuation Sheet - ' . ($patient->demographic->full_name ?? 'Patient'))
 

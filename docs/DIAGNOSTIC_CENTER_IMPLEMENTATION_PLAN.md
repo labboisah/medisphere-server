@@ -2,11 +2,11 @@
 
 **Based on:** [Diagnostic Center Migration Review](DIAGNOSTIC_CENTER_MIGRATION_REVIEW.md)  
 **Date:** 2026-10-03  
-**Purpose:** Add Medistop-equivalent diagnostic-center capabilities to MediFlow while preserving the current behavior of all other packages.
+**Purpose:** Add Medistop-equivalent diagnostic-center capabilities to MediSphere while preserving the current behavior of all other packages.
 
 ## 1. Outcome
 
-A MediFlow installation with the Laboratory and/or Radiology modules enabled should support the agreed Medistop workflows:
+A MediSphere installation with the Laboratory and/or Radiology modules enabled should support the agreed Medistop workflows:
 
 - service catalog, price, and diagnostic request management
 - grouped billing and paid-work controls
@@ -26,7 +26,7 @@ The same codebase must continue to support clinic, maternity, pharmacy, hospital
 4. **Apply every access layer.** A request must pass installation license, user module access, and role/permission checks. Hiding a sidebar link is not authorization.
 5. **Keep shared patient and payment models neutral.** Diagnostic features may create PatientVisit, WalkinPatient, Bill, and Payment records through their existing contracts, but must not change the behavior of those records for other workflows.
 6. **Preserve mixed installations.** Do not make the diagnostic-center plan exclusive. A client must be able to enable diagnostic modules with other licensed packages.
-7. **Avoid fixed client branding.** Diagnostic reports must use MediFlow branding/configuration and per-installation settings, not Medistop-specific names or addresses.
+7. **Avoid fixed client branding.** Diagnostic reports must use MediSphere branding/configuration and per-installation settings, not Medistop-specific names or addresses.
 
 ## 3. Architecture decisions
 
@@ -50,7 +50,7 @@ The legacy BillResult model and table remain compatibility data for the old Bill
 
 ### 3.2 Isolate diagnostic revenue distribution
 
-Medistop commission calculations are per bill line. The current MediFlow RevenueDistribution is tied to BillItem; active diagnostic charges use BillInvestigation. Do not extend RevenueCalculator in a way that changes existing service-line calculations.
+Medistop commission calculations are per bill line. The current MediSphere RevenueDistribution is tied to BillItem; active diagnostic charges use BillInvestigation. Do not extend RevenueCalculator in a way that changes existing service-line calculations.
 
 Add diagnostic-only rule and snapshot records, for example:
 
@@ -70,7 +70,7 @@ Implement transitions with authorization in component/controller methods and dom
 - performed -> reported by an authorized reporter
 - reported -> amended only by an authorized user, with prior content and authorship retained
 
-The client must approve whether full payment is always required. Preserve current MediFlow paid-request behavior by default until a deliberate product decision changes it.
+The client must approve whether full payment is always required. Preserve current MediSphere paid-request behavior by default until a deliberate product decision changes it.
 
 ## 4. Work phases
 
@@ -92,7 +92,7 @@ A signed behavior matrix and migration scope exist. The non-diagnostic package r
 
 **Likely files**
 
-- config/mediflow_modules.php
+- config/medisphere_modules.php
 - config/installation_routes.php
 - database/seeders/ModulePermissionSeeder.php
 - database/seeders/RoleSeeder.php
@@ -200,7 +200,7 @@ Diagnostic revenue/commission values reconcile from a bill line to detail report
 - Preserve multi-item bill grouping, source bill numbers, historical prices, discount, payment state, balance, result attribution, and source timestamps.
 - Use a reliable source patient identifier for Patient creation. Keep unmatched/free-text identities as walk-in or reviewed exceptions; never auto-merge based only on name.
 - Preserve already-booked commission amounts as historical facts; do not recompute them using current rules.
-- Map users by approved identity, then map staff_type to MediFlow role, department, and module access. Keep an exception path for departed/unmatched users so historical authorship is not rewritten.
+- Map users by approved identity, then map staff_type to MediSphere role, department, and module access. Keep an exception path for departed/unmatched users so historical authorship is not rewritten.
 - Do not import refund rows until the client’s deployed source schema proves they exist and finance approves the mapping.
 - Never delete or mutate Medistop source data during import.
 
@@ -267,12 +267,12 @@ Clinical owner, finance owner, and installation administrator approve the reconc
 3. What should happen when a reported result is corrected: append amendment/version, reopen the same report, or create a new report?
 4. Are diagnostic shares configured per InvestigationType, Department, individual Investigation, or another grouping?
 5. Which historical finance/report records are imported versus retained in a read-only Medistop archive?
-6. What patient identifiers are reliable enough to merge a Medistop bill identity into an existing MediFlow patient?
+6. What patient identifiers are reliable enough to merge a Medistop bill identity into an existing MediSphere patient?
 7. Which package combinations are part of the first client rollout, and which can follow after the diagnostic-only cutover?
 ## Patient identity decision (2026-10-03)
 
-- Preserve Medistop `patient_id` as a source-system reference so repeated imports resolve to the same MediFlow patient or walk-in record.
-- Try an exact MediFlow hospital-number match and an exact phone-number match. If they resolve to different existing patients, stop that row for manual review. Never match on name alone.
-- Reuse the matched MediFlow patient and attach the imported bill to a patient visit. If neither identifier matches, create one `WalkinPatient` for that source patient and reuse it for that patient's bills.
+- Preserve Medistop `patient_id` as a source-system reference so repeated imports resolve to the same MediSphere patient or walk-in record.
+- Try an exact MediSphere hospital-number match and an exact phone-number match. If they resolve to different existing patients, stop that row for manual review. Never match on name alone.
+- Reuse the matched MediSphere patient and attach the imported bill to a patient visit. If neither identifier matches, create one `WalkinPatient` for that source patient and reuse it for that patient's bills.
 - Preserve source patient ID, phone, and hospital number on a diagnostic-only bill contact record. Walk-in phone is optional when the source has no phone; no placeholder number is fabricated.
 - Keep unmatched/ambiguous identities in the importer exception report. Do not merge two source IDs merely because they share a phone or name.

@@ -2,7 +2,7 @@
 
 Status: implemented local-installation release; deployment configuration and operational acceptance are documented in [Specialist Operations](SPECIALIST_OPERATIONS.md).
 Prepared: 2026-09-29.
-Source: user-supplied **MediFlow - Specialist Package Integration**, sections 1-32.
+Source: user-supplied **MediSphere - Specialist Package Integration**, sections 1-32.
 Scope: Specialist as the seventh package, with optional companion packages.
 
 This document retains the original requirements and design assessment for traceability. Sections describing the baseline or proposed structure are the pre-implementation contract, not a claim about current code. The implementation record below and operations guide describe the shipped behavior and remaining deployment acceptance.
@@ -24,7 +24,7 @@ Use [Specialist Operations](SPECIALIST_OPERATIONS.md) for exact roles, commands,
 
 ## 1. Outcome and boundaries
 
-Specialist supports an individual practitioner or group working physically, online or in hybrid mode. Specialties are configurable; practitioners may hold multiple specialties. A patient retains the same MediFlow identity and longitudinal record across authorized packages.
+Specialist supports an individual practitioner or group working physically, online or in hybrid mode. Specialties are configurable; practitioners may hold multiple specialties. A patient retains the same MediSphere identity and longitudinal record across authorized packages.
 
 Standalone Specialist must support patient registration, appointments/walk-ins, consultations, clinical documentation, care plans, external prescriptions, external investigations, referrals, follow-up, service billing, payments and reporting. Pharmacy, Diagnostics, Clinic, Maternity, Hospital and Enterprise are optional integrations, never prerequisites.
 
@@ -38,7 +38,7 @@ Online care initially means remote scheduling and digital consultation documenta
 
 | Area | Verified repository anchor | Decision |
 | --- | --- | --- |
-| Package presets | `config/mediflow_modules.php` | Add Specialist and dependencies; preserve existing keys/aliases. |
+| Package presets | `config/medisphere_modules.php` | Add Specialist and dependencies; preserve existing keys/aliases. |
 | License lifecycle | `app/Services/LicenseService.php`, `app/Models/ClientLicense.php` | Reuse latest-license validity and module overrides; extend package combination representation. |
 | Installation/branding | `app/Livewire/Admin/InstallationSetup.php`, `app/Services/SystemBranding.php`, `config/welcome_templates.php` | Extend setup and welcome template; retain installation-admin authorization. |
 | Route enforcement | `config/installation_routes.php`, `app/Http/Middleware/EnsureInstallationModules.php` | Add rules and preserve persistent Livewire checks. Separate inpatient from outpatient capabilities. |

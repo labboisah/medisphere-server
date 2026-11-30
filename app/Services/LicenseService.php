@@ -19,14 +19,14 @@ class LicenseService
 
     public function currentPlan(): ?string
     {
-        $plan = $this->currentLicense()?->plan ?? config('mediflow_modules.default_plan');
+        $plan = $this->currentLicense()?->plan ?? config('medisphere_modules.default_plan');
 
-        return config("mediflow_modules.legacy_plan_aliases.{$plan}", $plan);
+        return config("medisphere_modules.legacy_plan_aliases.{$plan}", $plan);
     }
 
     public function planModules(string $plan): array
     {
-        $modules = config("mediflow_modules.plans.{$plan}.modules", []);
+        $modules = config("medisphere_modules.plans.{$plan}.modules", []);
 
         return in_array('*', $modules, true) ? $this->allKnownModules($modules) : $modules;
     }
@@ -61,7 +61,7 @@ class LicenseService
         if ($license && (! $license->is_active
             || ($license->starts_at && $license->starts_at->isFuture())
             || ($license->expires_at && $license->expires_at->isPast()))) {
-            return config('mediflow_modules.required', ['core']);
+            return config('medisphere_modules.required', ['core']);
         }
 
         return $this->configuredModules();
@@ -124,7 +124,7 @@ class LicenseService
 
     private function allKnownModules(array $extraModules = []): array
     {
-        $configuredModules = collect(config('mediflow_modules.features', []))->keys();
+        $configuredModules = collect(config('medisphere_modules.features', []))->keys();
 
         if (Schema::hasTable('modules')) {
             $configuredModules = $configuredModules

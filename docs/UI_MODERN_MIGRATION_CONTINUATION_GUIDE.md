@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Use this document as the prompt guide for continuing the Mediflow modern UI migration later. It records where the work stopped, what has already been completed, and the exact order to follow until the full system is migrated.
+Use this document as the prompt guide for continuing the Medisphere modern UI migration later. It records where the work stopped, what has already been completed, and the exact order to follow until the full system is migrated.
 
 ## Installation Configuration Update
 

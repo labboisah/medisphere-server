@@ -21,11 +21,11 @@ class CentralLicenseService extends LicenseService
     public function configuredModules(): array
     {
         if (! $this->cache->hasUsableLicense()) {
-            return config('mediflow_modules.required', ['core', 'access_control']);
+            return config('medisphere_modules.required', ['core', 'access_control']);
         }
 
         return array_values(array_filter(
-            array_keys(config('mediflow_modules.features')),
+            array_keys(config('medisphere_modules.features')),
             fn (string $module): bool => $this->moduleEnabled($module),
         ));
     }

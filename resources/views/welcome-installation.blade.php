@@ -56,13 +56,13 @@
                 <div><p class="eyebrow">Working together</p><h2 id="workspace-heading">Our workspace</h2></div>
                 <div class="service-grid">
                     @foreach($publicModules as $module)
-                        <div class="service"><span class="service-number">{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</span><h3>{{ config('mediflow_modules.features.'.$module) }}</h3><i class="bi bi-check2" aria-hidden="true"></i></div>
+                        <div class="service"><span class="service-number">{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</span><h3>{{ config('medisphere_modules.features.'.$module) }}</h3><i class="bi bi-check2" aria-hidden="true"></i></div>
                     @endforeach
                 </div>
             </section>
         @endif
     </main>
-    <footer><span>&copy; {{ date('Y') }} {{ config('app.name') }}</span><span>Powered by Mediflow</span></footer>
+    <footer><span>&copy; {{ date('Y') }} {{ config('app.name') }}</span><span>Powered by Medisphere</span></footer>
     <script>
         document.getElementById('wifiConnectButton')?.addEventListener('click', async function () {
             this.disabled = true;

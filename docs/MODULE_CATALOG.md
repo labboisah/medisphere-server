@@ -1,8 +1,8 @@
-# MediFlow Module Catalog
+# MediSphere Module Catalog
 
 ## Purpose
 
-This document describes the functional modules in MediFlow.
+This document describes the functional modules in MediSphere.
 
 It should be used together with:
 
@@ -60,7 +60,7 @@ core
 
 ### Purpose
 
-Provides the base application shell required for every MediFlow installation.
+Provides the base application shell required for every MediSphere installation.
 
 ### Main Users
 

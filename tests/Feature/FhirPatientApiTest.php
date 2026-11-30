@@ -43,8 +43,8 @@ class FhirPatientApiTest extends TestCase
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'fhir.enabled' => true,
-            'fhir.base_url' => 'https://mediflow.example/api/fhir/R4',
-            'fhir.patient_identifier_system' => 'https://mediflow.example/identifiers/hospital-number',
+            'fhir.base_url' => 'https://medisphere.example/api/fhir/R4',
+            'fhir.patient_identifier_system' => 'https://medisphere.example/identifiers/hospital-number',
             'audit.queue' => false,
         ]);
         $this->withoutMiddleware([
@@ -429,7 +429,7 @@ class FhirPatientApiTest extends TestCase
             ->assertJsonCount(1, 'entry')
             ->assertJsonPath('link.1.relation', 'next');
 
-        $this->assertStringStartsWith('https://mediflow.example/api/fhir/R4/Patient?', $response->json('link.1.url'));
+        $this->assertStringStartsWith('https://medisphere.example/api/fhir/R4/Patient?', $response->json('link.1.url'));
         $this->assertStringContainsString('page=2', $response->json('link.1.url'));
         $this->assertSame(
             'HF-002',
@@ -954,7 +954,7 @@ class FhirPatientApiTest extends TestCase
 
     private function validateWithOfficialR4Cli(string $validatorJar, array $bundle): void
     {
-        $file = tempnam(sys_get_temp_dir(), 'mediflow-fhir-');
+        $file = tempnam(sys_get_temp_dir(), 'medisphere-fhir-');
         $this->assertNotFalse($file);
         file_put_contents($file, json_encode($bundle, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
 

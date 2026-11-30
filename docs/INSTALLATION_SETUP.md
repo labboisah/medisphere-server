@@ -23,7 +23,7 @@ php artisan installation:admin someone@example.com --revoke
 
 Apply the additive `2026_09_27_000001_add_installation_admin_to_users` migration on other installations. No default credentials are seeded. Role permissions and staff module access remain separate from installation configuration.
 
-Package definitions/dependencies: `config/mediflow_modules.php`.
+Package definitions/dependencies: `config/medisphere_modules.php`.
 Route restrictions: `config/installation_routes.php`; all matching rules apply and `|` means either module can support a shared route. Add rules when introducing new feature routes. Package checks do not grant operational role permissions and do not constitute cryptographically signed remote licensing.
 
 ## Verification

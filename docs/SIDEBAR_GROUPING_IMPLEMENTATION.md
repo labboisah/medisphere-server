@@ -1,4 +1,4 @@
-# MediFlow Sidebar Grouping Implementation
+# MediSphere Sidebar Grouping Implementation
 
 ## Overview
 
@@ -1134,4 +1134,4 @@ Remove empty groups
 Render the sidebar
 ```
 
-This gives MediFlow a clean, professional sidebar while still respecting plans, modules, roles, and permissions.
+This gives MediSphere a clean, professional sidebar while still respecting plans, modules, roles, and permissions.

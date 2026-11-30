@@ -29,7 +29,7 @@ class Dashboard extends Component
         $license = app(\App\Services\LicenseService::class);
         if (config('central_licensing.enabled') || $license->currentLicense()) {
             return view('components.installation-dashboard', [
-                'packageLabel' => config('mediflow_modules.plans.'.$license->currentPlan().'.label', 'Installation'),
+                'packageLabel' => config('medisphere_modules.plans.'.$license->currentPlan().'.label', 'Installation'),
                 'groups' => app(\App\Services\SidebarService::class)->groupsFor(auth()->user()),
             ])->layout('layouts.modern');
         }

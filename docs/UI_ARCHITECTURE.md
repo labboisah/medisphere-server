@@ -1,8 +1,8 @@
-# Mediflow Modern UI Architecture
+# Medisphere Modern UI Architecture
 
 ## Goal
 
-Move Mediflow to a cleaner, module-based healthcare interface without breaking existing screens. The current Bootstrap layouts remain available while new or migrated modules use the modern Tailwind layout.
+Move Medisphere to a cleaner, module-based healthcare interface without breaking existing screens. The current Bootstrap layouts remain available while new or migrated modules use the modern Tailwind layout.
 
 For continuation prompts and remaining migration order, see `docs/UI_MODERN_MIGRATION_CONTINUATION_GUIDE.md`.
 

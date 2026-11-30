@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::table('client_licenses', fn (Blueprint $t) => $t->json('selected_packages')->nullable());
         DB::table('client_licenses')->orderBy('id')->each(function ($license) {
-            $plan = config("mediflow_modules.legacy_plan_aliases.{$license->plan}", $license->plan);
+            $plan = config("medisphere_modules.legacy_plan_aliases.{$license->plan}", $license->plan);
             DB::table('client_licenses')->where('id', $license->id)->update(['selected_packages' => json_encode([$plan])]);
         });
     }

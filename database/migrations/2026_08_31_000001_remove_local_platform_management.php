@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         $platformPermissionNames = ['client.manage', 'license.manage', 'agent.manage', 'plan.manage'];
-        $superAdminUserEmails = ['superadmin@mediflow.local', 'isahlabbo@mediflow.ng'];
+        $superAdminUserEmails = ['superadmin@medisphere.local', 'isahlabbo@medisphere.ng'];
         $superAdminRoleIds = Schema::hasTable('roles')
             ? DB::table('roles')->where('name', 'superadmin')->pluck('id')
             : collect();
@@ -56,7 +56,7 @@ return new class extends Migration
 
         if (Schema::hasTable('client_licenses')) {
             DB::table('client_licenses')
-                ->where('license_key', 'MEDIFLOW-LOCAL-HOSPITAL')
+                ->where('license_key', 'MEDISPHERE-LOCAL-HOSPITAL')
                 ->delete();
         }
 

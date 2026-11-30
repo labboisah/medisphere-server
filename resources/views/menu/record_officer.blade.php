@@ -2,7 +2,7 @@
 
 @section('title', 'Record Officer.Blade')
 @section('page-title', 'Record Officer.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Record Officer Menu')
 

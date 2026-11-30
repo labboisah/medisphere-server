@@ -2,7 +2,7 @@
 
 @section('title', 'Create.Blade')
 @section('page-title', 'Create.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 @section('header')
 <div class="d-flex align-items-center gap-3">
     <i class="bi bi-person-vcard text-success" style="font-size: 2rem;"></i>

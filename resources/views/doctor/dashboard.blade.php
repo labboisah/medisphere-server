@@ -2,7 +2,7 @@
 
 @section('title', 'Dashboard.Blade')
 @section('page-title', 'Dashboard.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Record Officer Dashboard')
 

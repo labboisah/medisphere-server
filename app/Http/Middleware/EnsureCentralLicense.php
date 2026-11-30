@@ -33,7 +33,7 @@ class EnsureCentralLicense
             $reason = $cache->activationRequirementReason() === 'offline_grace_expired'
                 ? 'stale_snapshot'
                 : ($verificationFailure === 'temporary_licensing_service_outage' ? $verificationFailure : 'license_unavailable');
-            Log::warning('mediflow.licensing.request_denied', [
+            Log::warning('medisphere.licensing.request_denied', [
                 'reason' => $reason,
                 'verification_failure' => $verificationFailure,
             ]);

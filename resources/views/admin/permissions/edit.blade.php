@@ -2,7 +2,7 @@
 
 @section('title', 'Edit.Blade')
 @section('page-title', 'Edit.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Edit Permission: ' . $permission->name)
 

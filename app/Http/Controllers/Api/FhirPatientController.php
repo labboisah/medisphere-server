@@ -35,7 +35,7 @@ class FhirPatientController extends Controller
                 'version' => (string) config('app.version', 'unknown'),
             ],
             'implementation' => [
-                'description' => 'MediFlow read-only FHIR R4 adapter.',
+                'description' => 'MediSphere read-only FHIR R4 adapter.',
                 'url' => $baseUrl,
             ],
             'fhirVersion' => config('fhir.version', '4.0.1'),
@@ -43,7 +43,7 @@ class FhirPatientController extends Controller
             'rest' => [[
                 'mode' => 'server',
                 'security' => [
-                    'description' => 'Each resource requires a Sanctum bearer token with that resource-specific FHIR read ability and an authenticated MediFlow user with the corresponding existing resource-read permission. This endpoint is not SMART on FHIR.',
+                    'description' => 'Each resource requires a Sanctum bearer token with that resource-specific FHIR read ability and an authenticated MediSphere user with the corresponding existing resource-read permission. This endpoint is not SMART on FHIR.',
                 ],
                 'searchParam' => [
                     ['name' => '_count', 'type' => 'number', 'documentation' => 'Page size from 1 through 100.'],

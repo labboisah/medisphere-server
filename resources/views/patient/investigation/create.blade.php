@@ -2,7 +2,7 @@
 
 @section('title', 'Create.Blade')
 @section('page-title', 'Create.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Send Investigation Request - ' . ($patient->demographic->full_name ?? 'Patient'))
 

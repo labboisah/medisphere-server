@@ -70,7 +70,7 @@
 
             <div class="print-content p-6">
                 <div class="mb-6 text-center">
-                    <h2 class="text-xl font-bold text-med-success">{{ config('app.name', 'MediFlow') }}</h2>
+                    <h2 class="text-xl font-bold text-med-success">{{ config('app.name', 'MediSphere') }}</h2>
                     <h4 class="mt-2 text-sm font-semibold uppercase tracking-wide text-med-muted">Department of {{ strtoupper(auth()->user()->department->name) }}</h4>
                 </div>
 
@@ -86,9 +86,9 @@
 
                                 @if($investigationRequest->diagnosticReport)
                     <div class="mt-5 grid gap-4 border-b border-med-line pb-5 text-sm">
-                        <div><h5 class="font-semibold text-med-ink">Clinical Note</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->clinical_note ?: '—' }}</p></div>
-                        <div><h5 class="font-semibold text-med-ink">Findings</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->findings ?: '—' }}</p></div>
-                        <div><h5 class="font-semibold text-med-ink">Impression</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->impression ?: '—' }}</p></div>
+                        <div><h5 class="font-semibold text-med-ink">Clinical Note</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->clinical_note ?: 'ï¿½' }}</p></div>
+                        <div><h5 class="font-semibold text-med-ink">Findings</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->findings ?: 'ï¿½' }}</p></div>
+                        <div><h5 class="font-semibold text-med-ink">Impression</h5><p class="mt-1 whitespace-pre-line text-med-muted">{{ $investigationRequest->diagnosticReport->impression ?: 'ï¿½' }}</p></div>
                     </div>
                 @endif
 <div class="result-section mt-6">

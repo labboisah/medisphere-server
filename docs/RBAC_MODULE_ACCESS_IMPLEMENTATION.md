@@ -1,8 +1,8 @@
-# MediFlow RBAC And Module Access Implementation
+# MediSphere RBAC And Module Access Implementation
 
 ## Purpose
 
-This document explains how MediFlow's current RBAC system should be upgraded so it obeys:
+This document explains how MediSphere's current RBAC system should be upgraded so it obeys:
 
 - `MODULE_LICENSING_APPROACH.md`
 - `SIDEBAR_GROUPING_IMPLEMENTATION.md`
@@ -27,7 +27,7 @@ User has required role or permission
 Platform ownership is now centralized:
 
 ```text
-Central MediFlow platform
+Central MediSphere platform
     -> Manages licensing, client activations, invoices, payments, modules, and partners
 
 Administrator
@@ -38,7 +38,7 @@ The local hospital application should not seed or depend on a local platform-own
 
 ## Current RBAC Status
 
-MediFlow already has a working role and permission structure.
+MediSphere already has a working role and permission structure.
 
 Current tables:
 
@@ -427,7 +427,7 @@ public function moduleEnabled(string $module): bool
         return false;
     }
 
-    $planModules = config("mediflow_modules.plans.{$license->plan}", []);
+    $planModules = config("medisphere_modules.plans.{$license->plan}", []);
 
     if (in_array('*', $planModules, true)) {
         return true;
@@ -878,7 +878,7 @@ Without module middleware, the route may still be reachable.
 ## Implementation Order
 
 1. Fix `module_role` migration naming issue.
-2. Add license config in `config/mediflow_modules.php`.
+2. Add license config in `config/medisphere_modules.php`.
 3. Add sidebar group config in `config/sidebar.php`.
 4. Add license tables.
 5. Add `module_user_access`.
@@ -930,7 +930,7 @@ Sidebar Groups
     -> Present allowed actions in professional workflow groups
 
 Central Platform
-    -> Controls MediFlow licensing and activation outside the local hospital app
+    -> Controls MediSphere licensing and activation outside the local hospital app
 ```
 
-This keeps MediFlow flexible for licensing while making the UI cleaner and the security rules stronger.
+This keeps MediSphere flexible for licensing while making the UI cleaner and the security rules stronger.

@@ -1,4 +1,4 @@
-# Mediflow Performance, Speed, and Usability Audit
+# Medisphere Performance, Speed, and Usability Audit
 
 **Review date:** 1 November 2026  
 **Review type:** Static code and documentation review  
@@ -6,7 +6,7 @@
 
 ## Executive summary
 
-Mediflow has a broad set of hospital workflows and a newer, responsive UI foundation. Shared UI components, role-specific dashboards, and paginated patient-register browsing are good foundations. The main risks identified in this review are concentrated in data-heavy screens:
+Medisphere has a broad set of hospital workflows and a newer, responsive UI foundation. Shared UI components, role-specific dashboards, and paginated patient-register browsing are good foundations. The main risks identified in this review are concentrated in data-heavy screens:
 
 1. Before Phase 1, the admin dashboard issued roughly 30 database queries per render and refreshed every 10 seconds. Phase 1 reduced the local synthetic-fixture refresh to no more than 10 SQL queries while preserving the ten-second refresh interval and existing dashboard content.
 2. Phase 2 moved patient-register summary calculations to SQL and CSV generation to 500-row streaming batches. Synchronous PDF generation still loads all matching patients for DomPDF and remains the main unbounded export risk.

@@ -155,7 +155,7 @@ class SpecialistWorkflowTest extends TestCase
         MedicineBatch::create(['medicine_id' => 1, 'batch_number' => 'B1', 'expiry_date' => today()->addYear(), 'quantity_remaining' => 10, 'selling_price' => 120]);
         PharmacyService::create(['name' => 'Wound dressing', 'price' => 500, 'is_active' => true]);
         $this->specialistSchema();
-        config(['mediflow_modules.default_plan' => 'specialist']);
+        config(['medisphere_modules.default_plan' => 'specialist']);
         $this->seed(SpecialistModuleSeeder::class);
         $this->actingAs($this->user('specialist'));
         $this->specialistUser = auth()->user();
@@ -482,7 +482,7 @@ class SpecialistWorkflowTest extends TestCase
 
     public function test_internal_pharmacy_preserves_prescription_identity(): void
     {
-        config(['mediflow_modules.plans.specialist.modules' => array_merge(config('mediflow_modules.plans.specialist.modules'), ['pharmacy'])]);
+        config(['medisphere_modules.plans.specialist.modules' => array_merge(config('medisphere_modules.plans.specialist.modules'), ['pharmacy'])]);
         $c = $this->start();
         $p = app(SpecialistWorkflow::class)->prescribe($c->id, ['token' => (string) Str::uuid(), 'fulfillment' => 'internal', 'diagnosis' => 'Test',
             'items' => [['medicine_id' => 1, 'route_id' => 1, 'dosage' => '1', 'period' => 'Daily', 'duration' => '2 days']]]);
@@ -494,7 +494,7 @@ class SpecialistWorkflowTest extends TestCase
 
     public function test_internal_diagnostic_result_is_reviewed_without_duplicate_bill(): void
     {
-        config(['mediflow_modules.plans.specialist.modules' => array_merge(config('mediflow_modules.plans.specialist.modules'), ['laboratory'])]);
+        config(['medisphere_modules.plans.specialist.modules' => array_merge(config('medisphere_modules.plans.specialist.modules'), ['laboratory'])]);
         DB::table('investigation_types')->insert(['id' => 1, 'name' => 'Lab', 'department_id' => 2]);
         DB::table('investigations')->insert(['id' => 1, 'name' => 'Test investigation', 'price' => 300, 'investigation_type_id' => 1]);
         $c = $this->start();
@@ -539,7 +539,7 @@ class SpecialistWorkflowTest extends TestCase
     public function test_disable_blocks_writes_and_retains_scoped_archive(): void
     {
         $c = $this->start();
-        config(['mediflow_modules.plans.specialist.modules' => ['core', 'access_control', 'patient_records']]);
+        config(['medisphere_modules.plans.specialist.modules' => ['core', 'access_control', 'patient_records']]);
         $this->post(route('specialist.consultations.action', [$c, 'start']))->assertForbidden();
         $this->get(route('clinical-history.specialist', 1))->assertOk()->assertSee('Read-only archive');
         $this->assertDatabaseCount('specialist_consultations', 1);

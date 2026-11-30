@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\CentralLicenseService;
 use App\Services\InstallationAdministrator;
 use App\Services\LicenseService;
+use App\Services\OperationalHealthRetry;
 use App\Services\SystemBranding;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,8 @@ class InstallationSetup extends Component
     public string $brandingMessage = '';
 
     public string $administratorMessage = '';
+
+    public string $operationalSyncMessage = '';
 
     public string $adminName = '';
 
@@ -115,7 +118,7 @@ class InstallationSetup extends Component
     public function updatedPlan(): void
     {
         abort_if(config('central_licensing.enabled'), 403, 'The installation plan is managed by KernelBridge.');
-        $this->validateOnly('plan', ['plan' => ['required', Rule::in(array_keys(config('mediflow_modules.plans')))]]);
+        $this->validateOnly('plan', ['plan' => ['required', Rule::in(array_keys(config('medisphere_modules.plans')))]]);
         $this->selectedPackages = [$this->plan];
         $this->modules = app(LicenseService::class)->planModules($this->plan);
         $this->savedMessage = '';
@@ -126,7 +129,7 @@ class InstallationSetup extends Component
         abort_if(config('central_licensing.enabled'), 403, 'Installation packages are managed by KernelBridge.');
         $this->validateOnly('selectedPackages', [
             'selectedPackages' => ['required', 'array', 'min:1'],
-            'selectedPackages.*' => ['string', 'distinct', Rule::in(array_keys(config('mediflow_modules.plans')))],
+            'selectedPackages.*' => ['string', 'distinct', Rule::in(array_keys(config('medisphere_modules.plans')))],
         ]);
         $this->selectedPackages = array_values(array_unique(array_merge([$this->plan], $this->selectedPackages)));
         $this->modules = array_values(array_unique(array_merge($this->modules,
@@ -143,21 +146,21 @@ class InstallationSetup extends Component
         abort_unless(auth()->user()?->is_installation_admin, 403);
         $this->validate([
             'clientName' => ['required', 'string', 'max:255'],
-            'plan' => ['required', Rule::in(array_keys(config('mediflow_modules.plans')))],
+            'plan' => ['required', Rule::in(array_keys(config('medisphere_modules.plans')))],
             'selectedPackages' => ['required', 'array', 'min:1'],
-            'selectedPackages.*' => ['string', 'distinct', Rule::in(array_keys(config('mediflow_modules.plans')))],
+            'selectedPackages.*' => ['string', 'distinct', Rule::in(array_keys(config('medisphere_modules.plans')))],
             'modules' => ['required', 'array'],
-            'modules.*' => ['string', 'distinct', Rule::in(array_keys(config('mediflow_modules.features')))],
+            'modules.*' => ['string', 'distinct', Rule::in(array_keys(config('medisphere_modules.features')))],
             'expiresAt' => ['nullable', 'date_format:Y-m-d'],
             'active' => ['boolean'],
         ]);
         $licenseService = app(LicenseService::class);
-        $required = config('mediflow_modules.required', []);
+        $required = config('medisphere_modules.required', []);
         $selected = array_values(array_unique(array_merge($required, $this->modules)));
         foreach ($selected as $module) {
-            foreach (config("mediflow_modules.dependencies.{$module}", []) as $dependency) {
+            foreach (config("medisphere_modules.dependencies.{$module}", []) as $dependency) {
                 if (! in_array($dependency, $selected, true)) {
-                    $this->addError('modules', config("mediflow_modules.features.{$module}").' requires '.config("mediflow_modules.features.{$dependency}").'.');
+                    $this->addError('modules', config("medisphere_modules.features.{$module}").' requires '.config("medisphere_modules.features.{$dependency}").'.');
 
                     return;
                 }
@@ -186,7 +189,7 @@ class InstallationSetup extends Component
                 'is_active' => $this->active,
             ])->save();
             $license->enabledModules()->delete();
-            foreach (array_keys(config('mediflow_modules.features')) as $module) {
+            foreach (array_keys(config('medisphere_modules.features')) as $module) {
                 $license->enabledModules()->create(['module_name' => $module, 'is_enabled' => in_array($module, $selected, true)]);
             }
             AuditLog::create([
@@ -323,9 +326,30 @@ class InstallationSetup extends Component
         }
     }
 
+    public function retryOperationalEvent(string $eventId, OperationalHealthRetry $retry): void
+    {
+        abort_unless(config('operational_sync.management_enabled'), 404);
+        $this->operationalSyncMessage = '';
+        $retry->retry(auth()->user(), $eventId);
+        $this->operationalSyncMessage = 'Retry requested. The message remains queued until the connector sends it.';
+    }
+
     public function render()
     {
+        $operationalSync = null;
+        if (config('operational_sync.management_enabled')) {
+            $operationalSync = [
+                'connection' => DB::table('operational_sync_connection')->where('id', 1)
+                    ->select('installation_uuid', 'encrypted_credential', 'encrypted_pending_code')->first(),
+                'pending' => DB::table('operational_sync_outbox')->whereIn('status', ['pending', 'retry'])->count(),
+                'failed' => DB::table('operational_sync_outbox')->where('status', 'failed')->count(),
+                'events' => DB::table('operational_sync_outbox')->where('status', 'failed')
+                    ->orderBy('sequence')->limit(25)->get(['id', 'sequence', 'attempts', 'last_error_code', 'created_at']),
+            ];
+        }
+
         return view('components.admin.installation-setup', [
+            'operationalSync' => $operationalSync,
             'entitlementDiagnostics' => config('central_licensing.enabled') ? app(CentralLicenseService::class)->entitlementDiagnostics() : [],
             'administratorEmail' => User::find(app(SystemBranding::class)->settings()?->administrator_user_id)?->email,
             'welcomeTemplates' => config('welcome_templates'),
@@ -336,10 +360,10 @@ class InstallationSetup extends Component
             'grantedModules' => config('central_licensing.enabled')
                 ? app(CentralLicenseService::class)->configuredModules()
                 : [],
-            'plans' => config('mediflow_modules.plans'),
-            'features' => config('mediflow_modules.features'),
-            'required' => config('mediflow_modules.required'),
-            'dependencies' => config('mediflow_modules.dependencies'),
+            'plans' => config('medisphere_modules.plans'),
+            'features' => config('medisphere_modules.features'),
+            'required' => config('medisphere_modules.required'),
+            'dependencies' => config('medisphere_modules.dependencies'),
         ]);
     }
 }

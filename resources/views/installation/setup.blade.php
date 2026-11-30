@@ -1,5 +1,5 @@
 @extends('installation.layout')
-@section('title', 'Set up MediFlow')
+@section('title', 'Set up MediSphere')
 @section('content')
 <section class="card">
     <h1>Set up your installation</h1>

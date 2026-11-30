@@ -1,8 +1,8 @@
-# MediFlow Modular Licensing Approach
+# MediSphere Modular Licensing Approach
 
 ## Overview
 
-MediFlow should remain one Laravel/Livewire codebase, but different clients should receive different parts of the system based on the license or plan they paid for.
+MediSphere should remain one Laravel/Livewire codebase, but different clients should receive different parts of the system based on the license or plan they paid for.
 
 The goal is not to create separate applications for Pharmacy, Clinic, Diagnostic Annex, Maternity, and Hospital. The goal is to keep one system and activate only the modules included in each client's license.
 
@@ -44,7 +44,7 @@ User has the required role or permission
 
 ## Why This Approach
 
-This approach allows MediFlow to be sold as different products without splitting the codebase.
+This approach allows MediSphere to be sold as different products without splitting the codebase.
 
 Examples:
 
@@ -546,7 +546,7 @@ Enabled modules:
 Create a config file:
 
 ```text
-config/mediflow_modules.php
+config/medisphere_modules.php
 ```
 
 Example:
@@ -688,7 +688,7 @@ public function moduleEnabled(string $module): bool
         return false;
     }
 
-    $planModules = config("mediflow_modules.plans.{$license->plan}", []);
+    $planModules = config("medisphere_modules.plans.{$license->plan}", []);
 
     if (in_array('*', $planModules)) {
         return true;
@@ -880,7 +880,7 @@ Module license_module is enabled
 
 ### Step 9: Receive Central Activation Data
 
-License activation is managed by the centralized MediFlow platform, not inside the local hospital app. The local app should receive or sync:
+License activation is managed by the centralized MediSphere platform, not inside the local hospital app. The local app should receive or sync:
 
 - Client name
 - Current plan
@@ -948,7 +948,7 @@ The license setup should prevent invalid combinations where possible.
 Recommended order:
 
 1. Define plan and module names.
-2. Create `config/mediflow_modules.php`.
+2. Create `config/medisphere_modules.php`.
 3. Create license migrations and models.
 4. Create `LicenseService`.
 5. Create `module_user_access` or `user_modules`.
@@ -980,7 +980,7 @@ For each plan, test:
 
 ## Important Rules
 
-- Do not split MediFlow into separate apps.
+- Do not split MediSphere into separate apps.
 - Do not rely only on hiding menus.
 - Protect all module routes with middleware.
 - Do not treat module access as permission to do everything.
@@ -993,7 +993,7 @@ For each plan, test:
 ## Final Architecture
 
 ```text
-MediFlow Codebase
+MediSphere Codebase
     |
     |-- License Plan
     |      |
@@ -1012,4 +1012,4 @@ MediFlow Codebase
            |-- Controls what each user can do inside available modules
 ```
 
-This gives MediFlow a flexible product structure while keeping development and maintenance centralized in one codebase.
+This gives MediSphere a flexible product structure while keeping development and maintenance centralized in one codebase.

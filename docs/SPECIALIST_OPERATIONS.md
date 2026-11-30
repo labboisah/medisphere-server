@@ -4,7 +4,7 @@ Release date: 2026-09-29. Design contract: [Specialist Package Implementation Sp
 
 ## Supported release
 
-One organization per MediFlow installation. Specialist can run standalone or alongside Pharmacy, Diagnostics, Clinic, Maternity, Hospital and Enterprise. The installation's enabled modules and each staff member's permissions/module access control available operations. An Enterprise companion does not confer unrestricted cross-branch access or implement branch isolation.
+One organization per MediSphere installation. Specialist can run standalone or alongside Pharmacy, Diagnostics, Clinic, Maternity, Hospital and Enterprise. The installation's enabled modules and each staff member's permissions/module access control available operations. An Enterprise companion does not confer unrestricted cross-branch access or implement branch isolation.
 
 The workspace is `/specialist`; practice configuration is `/specialist/setup`. The seeded **Specialist Care** menu uses the existing sidebar registry. Installation Setup keeps its existing installation-administrator restriction and remains accessible.
 

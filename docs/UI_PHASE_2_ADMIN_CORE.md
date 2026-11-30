@@ -2,7 +2,7 @@
 
 ## Objective
 
-Move the core administration screens into `layouts.modern` first. These screens define users, roles, permissions, modules, services, departments, wards, and other setup data used by the rest of Mediflow.
+Move the core administration screens into `layouts.modern` first. These screens define users, roles, permissions, modules, services, departments, wards, and other setup data used by the rest of Medisphere.
 
 If the migration resumes later, start from `docs/UI_MODERN_MIGRATION_CONTINUATION_GUIDE.md`.
 

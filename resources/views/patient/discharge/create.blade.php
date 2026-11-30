@@ -2,7 +2,7 @@
 
 @section('title', 'Create.Blade')
 @section('page-title', 'Create.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 @php 
 $patient = $admission->patientVisit->patient;
 @endphp

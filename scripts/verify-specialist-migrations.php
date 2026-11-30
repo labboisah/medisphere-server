@@ -33,8 +33,8 @@ if (DB::connection()->getDriverName() !== 'mysql') {
 }
 $connection = config('database.default');
 $original = config("database.connections.$connection.database");
-$test = 'mediflow_specialist_check_'.date('YmdHis').'_'.bin2hex(random_bytes(3));
-if (! preg_match('/^mediflow_specialist_check_[0-9]{14}_[a-f0-9]{6}$/', $test) || $test === $original) {
+$test = 'medisphere_specialist_check_'.date('YmdHis').'_'.bin2hex(random_bytes(3));
+if (! preg_match('/^medisphere_specialist_check_[0-9]{14}_[a-f0-9]{6}$/', $test) || $test === $original) {
     throw new RuntimeException('Unsafe test database name.');
 }
 $pdo = DB::connection()->getPdo();
@@ -77,7 +77,7 @@ try {
     if (! Schema::hasTable('specialist_consultations') || ! Schema::hasColumn('client_licenses', 'selected_packages')) {
         throw new RuntimeException('Schema check failed.');
     }
-    config(['mediflow_modules.default_plan' => 'specialist']);
+    config(['medisphere_modules.default_plan' => 'specialist']);
     Model::withoutEvents(fn () => (new SpecialistModuleSeeder)->run());
     $department = Department::create(['name' => 'Specialist']);
     $user = User::withoutEvents(function () use ($department) {

@@ -19,14 +19,14 @@ Hosted means one originating organization per installation. Automatic federation
 
 ## 1. Outcome and delivery boundaries
 
-Extend Specialist with a separate Partner Network workspace for registration, invitations, verification, agreements, directory search and clinical collaboration. Initial types are Diagnostic Center, Hospital and Specialist. Types, services and verification requirements remain configurable. A partner is an independent party, not an internal department, owned subsidiary or automatically provisioned MediFlow installation.
+Extend Specialist with a separate Partner Network workspace for registration, invitations, verification, agreements, directory search and clinical collaboration. Initial types are Diagnostic Center, Hospital and Specialist. Types, services and verification requirements remain configurable. A partner is an independent party, not an internal department, owned subsidiary or automatically provisioned MediSphere installation.
 
 Specialist Care owns patient identity, consultation, clinical decisions, original orders, review and follow-up. Partner Network owns relationships and permitted exchange around those orders. Standalone Specialist must continue working with zero partners or the network module disabled.
 
 Deliver in two boundaries:
 
 1. **Hosted network:** the originating installation hosts onboarding and a restricted authenticated partner portal. External staff see explicitly shared cases. This release includes actual partner submission/response; a directory and printable referral alone do not complete the requirement.
-2. **Federated network:** separate MediFlow installations exchange identity and clinical messages through a separately authenticated protocol. Preserve extension points, but do not claim federation, global identity discovery or shared tenancy from existing synchronization.
+2. **Federated network:** separate MediSphere installations exchange identity and clinical messages through a separately authenticated protocol. Preserve extension points, but do not claim federation, global identity discovery or shared tenancy from existing synchronization.
 
 The hosted release supports one originating organization per installation and multiple independent partners. Its relationship model permits multiple partnerships per provider. Cross-installation identity reuse requires verified remote identifiers or a future authoritative registry; disconnected databases cannot guarantee global deduplication.
 
@@ -139,7 +139,7 @@ Partner portal: assigned incoming cases, minimum patient context, pending action
 Offer three explicit choices:
 
 - **Internal service:** existing same-organization installed queue and financial behavior.
-- **MediFlow partner:** active approved relationship with matching service/capability; hosted portal first.
+- **MediSphere partner:** active approved relationship with matching service/capability; hosted portal first.
 - **External provider:** existing print/manual return without network approval or portal-access claims.
 
 Keep clinical `destination_type` (hospital/specialist/etc.) and introduce independent `routing_method` (internal/partner/external). A partner diagnostic request remains external to the local lab queue (`is_external=true`) with partner routing/collaboration references. Never silently downgrade a failed partner delivery to external routing.
@@ -227,7 +227,7 @@ These are proposed paths, not existing APIs. Reuse Specialist commands at integr
 | --- | --- | --- |
 | PN01 | No partners or module disabled | Existing Specialist care/manual orders/billing work unchanged. |
 | PN02 | Three initial types and another configurable type | Type-specific requirements; no duplicate internal provider/staff authority. |
-| PN03 | Existing provider/MediFlow identity | Verified match reused; ambiguity reviewed; no private registry leak. |
+| PN03 | Existing provider/MediSphere identity | Verified match reused; ambiguity reviewed; no private registry leak. |
 | PN04 | One provider, multiple partnerships | Agreements/capabilities/states and case visibility independent. |
 | PN05 | Invitation replay/expiry/resend/concurrency | One redemption; revoked/expired/wrong-account attempts fail. |
 | PN06 | Corrections/rejection/approval | Immutable revisions; evidence and independent approval enforced. |

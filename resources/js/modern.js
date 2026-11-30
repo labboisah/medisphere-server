@@ -4,19 +4,19 @@ import Alpine from 'alpinejs';
 
 window.Alpine = window.Alpine || Alpine;
 
-if (!window.__mediflowModernAlpineStarted) {
-    window.__mediflowModernAlpineStarted = true;
+if (!window.__medisphereModernAlpineStarted) {
+    window.__medisphereModernAlpineStarted = true;
     Alpine.start();
 }
 
-window.mediflowToast = (message, type = 'success') => {
-    window.dispatchEvent(new CustomEvent('mediflow-toast', {
+window.medisphereToast = (message, type = 'success') => {
+    window.dispatchEvent(new CustomEvent('medisphere-toast', {
         detail: { message, type },
     }));
 };
 
 document.addEventListener('livewire:init', () => {
     Livewire.on('toast', (event) => {
-        window.mediflowToast(event.message, event.type || 'success');
+        window.medisphereToast(event.message, event.type || 'success');
     });
 });

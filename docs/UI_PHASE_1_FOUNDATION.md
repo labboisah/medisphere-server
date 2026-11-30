@@ -2,7 +2,7 @@
 
 ## Objective
 
-Establish the modern UI shell and migration contract before converting the rest of Mediflow. Phase 1 does not replace every screen. It creates the structure that each module can safely move into.
+Establish the modern UI shell and migration contract before converting the rest of Medisphere. Phase 1 does not replace every screen. It creates the structure that each module can safely move into.
 
 ## Completed Foundation
 

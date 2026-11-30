@@ -4,7 +4,7 @@
 
 This guide is a reusable implementation standard for any product integrating with KernelBridge. It covers the product-side adapter and application functionality required to consume signed plan entitlements, enforce them at runtime, and constrain permission assignment where the product has roles or permissions.
 
-The guide is framework- and language-neutral. Examples use PHP/Laravel-style names only where useful; adapt the services, middleware, persistence, route, job, and test patterns to the target product. Do not copy MediFlow-specific capability names, role assumptions, configuration paths, or implementation details into another product without product-owner review.
+The guide is framework- and language-neutral. Examples use PHP/Laravel-style names only where useful; adapt the services, middleware, persistence, route, job, and test patterns to the target product. Do not copy MediSphere-specific capability names, role assumptions, configuration paths, or implementation details into another product without product-owner review.
 
 The target is additive and backward-compatible:
 
@@ -18,7 +18,7 @@ Do not treat this guide as authorization to turn on structured snapshots or stri
 
 ## Product adaptation and important boundaries
 
-Before implementation, identify the target product's architecture and record its current state. Do not assume every product is MediFlow, uses Laravel, has RBAC, has a module layer, or installs the same SDK version.
+Before implementation, identify the target product's architecture and record its current state. Do not assume every product is MediSphere, uses Laravel, has RBAC, has a module layer, or installs the same SDK version.
 
 The implementation agent must determine and document:
 
@@ -110,7 +110,7 @@ For each supported client runtime, separately verify that it refreshes and enfor
 
 ### Separate product access layers
 
-1. **Plan capability:** whether the installation is entitled to a product capability. Use a product-owned, stable key; the key below is an illustrative MediFlow example only: `mediflow.module.pharmacy`.
+1. **Plan capability:** whether the installation is entitled to a product capability. Use a product-owned, stable key; the key below is an illustrative MediSphere example only: `medisphere.module.pharmacy`.
 2. **Principal/organization access:** whether the authenticated user, service account, tenant, or organization may enter/use the capability under product policy.
 3. **Action authorization:** whether the product's role, permission, ownership, or other policy allows the specific operation, where such a layer exists.
 
@@ -201,14 +201,14 @@ Do not let a missing business capability lock authorized operators out of licens
 
 For products with permissions/RBAC, add a reviewed, source-controlled mapping from each permission identifier to one or more stable capability keys. Follow the target repository's conventions for storing it; a dedicated configuration or permission-catalog component is appropriate when no existing abstraction exists. Products without permission-based RBAC should skip this mapping and apply capability checks through their existing authorization architecture.
 
-Illustrative MediFlow-shaped example only; replace all identifiers with the target product's actual catalog and permission keys:
+Illustrative MediSphere-shaped example only; replace all identifiers with the target product's actual catalog and permission keys:
 
 ```php
 return [
-    'patient.read' => ['mediflow.module.patient_records'],
-    'patient.update' => ['mediflow.module.patient_records'],
-    'pharmacy.dispense' => ['mediflow.module.pharmacy'],
-    'laboratory.result.publish' => ['mediflow.module.laboratory'],
+    'patient.read' => ['medisphere.module.patient_records'],
+    'patient.update' => ['medisphere.module.patient_records'],
+    'pharmacy.dispense' => ['medisphere.module.pharmacy'],
+    'laboratory.result.publish' => ['medisphere.module.laboratory'],
 ];
 ```
 
@@ -230,7 +230,7 @@ Rules:
 Before editing:
 
 - Record current branch/commit and dirty files. Do not discard or overwrite user changes.
-- Review the target product's licensing, authorization, catalog, and integration documentation; entitlement/license services; role/permission or equivalent policy models; temporary/direct access logic; route/API middleware; jobs; UI actions; and sensitive domain services. MediFlow-specific references and examples are not prerequisites for other products.
+- Review the target product's licensing, authorization, catalog, and integration documentation; entitlement/license services; role/permission or equivalent policy models; temporary/direct access logic; route/API middleware; jobs; UI actions; and sensitive domain services. MediSphere-specific references and examples are not prerequisites for other products.
 - Inventory all paid modules/domain capabilities and the operations that consume them. For RBAC products, enumerate permission identifiers and their module relationships. Identify route/API, service, job, command, UI, and cross-service enforcement points for the target product's actual features.
 - Produce a runtime/deployment matrix covering every supported web, API, browser, desktop, mobile, worker, offline, and multi-tenant execution path that applies to the product.
 - Confirm each licensing SDK/adapter's exact installed package name, resolved version, lockfile source, runtime support, signature/snapshot capabilities, and required configuration as specified in "Installed KernelBridge package/adapter assessment". Do not assume that changes in a shared source repository are already installed or deployed.
@@ -252,7 +252,7 @@ For products with both a platform and client app, the Phase 0 inventory must ide
 
 ### Phase 2 — Add typed entitlement decisions without changing enforcement
 
-- Add or extend one product-side entitlement adapter/service as the sole reader of verified, cached structured grants. `ProductEntitlementService` is a MediFlow example name, not a required class name.
+- Add or extend one product-side entitlement adapter/service as the sole reader of verified, cached structured grants. `ProductEntitlementService` is a MediSphere example name, not a required class name.
 - Provide typed methods such as `capabilityDecision($key)` and `permissionDecision($permissionName)` with stable outcomes: granted, missing grant, unmapped permission, missing/malformed/unsupported framework, unusable license, stale snapshot, and configuration error.
 - Preserve existing module/feature decision APIs and their callers while introducing the new structured APIs.
 - Require the licensing SDK to verify KernelBridge's exact signed bytes and source binding before any structured grant is returned. Product code must not parse an unverified API response as authority.
@@ -381,15 +381,15 @@ The product is ready for a controlled strict-entitlement pilot only when:
 
 Until these criteria pass, keep current authorization behavior authoritative and do not claim that the product is strictly enforcing plan-based entitlements.
 
-## Optional MediFlow implementation profile
+## Optional MediSphere implementation profile
 
-The examples and current-state notes below apply to MediFlow only; they are not requirements for other products:
+The examples and current-state notes below apply to MediSphere only; they are not requirements for other products:
 
-- MediFlow has `ProductEntitlementService`, `LicenseService`, and `InstallationCatalog` services and a Laravel licensing SDK.
-- Its current catalog uses stable module keys such as `mediflow.module.pharmacy`; the catalog is initially module-level, so finer permission packaging may require adding capabilities and publishing a new catalog revision.
+- MediSphere has `ProductEntitlementService`, `LicenseService`, and `InstallationCatalog` services and a Laravel licensing SDK.
+- Its current catalog uses stable module keys such as `medisphere.module.pharmacy`; the catalog is initially module-level, so finer permission packaging may require adding capabilities and publishing a new catalog revision.
 - Its local authorization includes roles, permissions, temporary permissions, module-user access, and resource/tenant checks.
 - Permission entitlements are mapped from persisted permission module and namespace values to those stable module capabilities; unknown or conflicting mappings fail closed in strict mode.
-- `MEDIFLOW_ENTITLEMENT_STRICT_ENFORCEMENT` defaults to `false`. Enable it only after KernelBridge structured snapshots are enabled and reviewed plan mappings are available; strict checks constrain role and permission helpers, middleware, and role-permission assignment without deleting existing assignments that are temporarily unlicensed.
+- `MEDISPHERE_ENTITLEMENT_STRICT_ENFORCEMENT` defaults to `false`. Enable it only after KernelBridge structured snapshots are enabled and reviewed plan mappings are available; strict checks constrain role and permission helpers, middleware, and role-permission assignment without deleting existing assignments that are temporarily unlicensed.
 - Its legacy module/plan logic and fallback behavior remain available while structured enforcement is introduced behind staged gates.
 
-For MediFlow, consult the existing RBAC and module licensing documentation referenced in Phase 0. For another product, replace this profile with a short, product-specific inventory and retain the universal trust model, gates, and checkpoints above.
+For MediSphere, consult the existing RBAC and module licensing documentation referenced in Phase 0. For another product, replace this profile with a short, product-specific inventory and retain the universal trust model, gates, and checkpoints above.

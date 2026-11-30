@@ -1,15 +1,15 @@
 # Licensing Review And Improvement Plan
 
 **Review date:** 2026-10-09  
-**Scope:** MediFlow client application, the installed KernelBridge Laravel licensing client, and the documented integration. The KernelBridge subscription/billing server implementation is not in this repository, so billing rules, payment processing, and server-side downgrade policy could not be independently reviewed.
+**Scope:** MediSphere client application, the installed KernelBridge Laravel licensing client, and the documented integration. The KernelBridge subscription/billing server implementation is not in this repository, so billing rules, payment processing, and server-side downgrade policy could not be independently reviewed.
 
 ## Executive Summary
 
 The current client has meaningful protections against casual license-cache copying and alteration: cached entitlements are HMAC-signed, bound to a machine fingerprint, checked against a fingerprint of sensitive licensing configuration, and limited by license expiry and a 72-hour offline grace period. Activation, verification, and deactivation are also connected to KernelBridge.
 
-The most important weakness is the client-mode switch. Central enforcement and the central `LicenseService` binding depend on environment configuration. If a deployed client can change `APP_MODE` to `standalone` and leave or set `MEDIFLOW_CENTRAL_LICENSING` to false, the central middleware exits early and local plan logic is used instead. The local setup path is not a cryptographically signed license system. This makes the deployment toggle a practical bypass against environment alteration.
+The most important weakness is the client-mode switch. Central enforcement and the central `LicenseService` binding depend on environment configuration. If a deployed client can change `APP_MODE` to `standalone` and leave or set `MEDISPHERE_CENTRAL_LICENSING` to false, the central middleware exits early and local plan logic is used instead. The local setup path is not a cryptographically signed license system. This makes the deployment toggle a practical bypass against environment alteration.
 
-Renewal warnings are calculated by the package but are not surfaced in MediFlow's interface. Upgrades and downgrades are designed to happen centrally and can be applied by refreshing entitlements, but background propagation depends on the scheduler and queue worker being operational.
+Renewal warnings are calculated by the package but are not surfaced in MediSphere's interface. Upgrades and downgrades are designed to happen centrally and can be applied by refreshing entitlements, but background propagation depends on the scheduler and queue worker being operational.
 
 No PHP application delivered to a customer-controlled computer can be made tamper-proof against an administrator who can alter the application code, runtime, database, or machine identity. Improvements can close accidental and low-effort bypasses, strengthen central validation, and make renewal/reactivation dependable; they cannot provide remote hardware attestation on a fully customer-controlled host.
 
@@ -17,7 +17,7 @@ No PHP application delivered to a customer-controlled computer can be made tampe
 
 ### 1. Client environment changes can disable central enforcement
 
-`config/central_licensing.php` enables central mode when `APP_MODE=client` or `MEDIFLOW_CENTRAL_LICENSING=true`. `CentralLicensingServiceProvider` binds the central implementation only while that setting is enabled, and `EnsureCentralLicense` returns without checking the license when it is disabled. The standalone license service can then use a local license or the default plan. The local installation setup saves plan, module, activation, and expiry settings without a signed remote entitlement.
+`config/central_licensing.php` enables central mode when `APP_MODE=client` or `MEDISPHERE_CENTRAL_LICENSING=true`. `CentralLicensingServiceProvider` binds the central implementation only while that setting is enabled, and `EnsureCentralLicense` returns without checking the license when it is disabled. The standalone license service can then use a local license or the default plan. The local installation setup saves plan, module, activation, and expiry settings without a signed remote entitlement.
 
 This is the highest-priority gap for the stated environment-alteration threat. It is a configuration-level bypass, not a cryptographic failure in the signed cache.
 
@@ -33,15 +33,15 @@ Relevant files: [LicenseCacheService.php](../vendor/kernelbridge/licensing-clien
 
 ### 3. Renewal notice calculation is not user-facing
 
-The package calculates notices at approximately three, two, and one month before expiry. Its own middleware can expose notice headers, but MediFlow uses `EnsureCentralLicense`, which does not call the notice helper. No consumer of those headers or renewal notices was found. The installation package panel displays package features but not subscription expiry or renewal status.
+The package calculates notices at approximately three, two, and one month before expiry. Its own middleware can expose notice headers, but MediSphere uses `EnsureCentralLicense`, which does not call the notice helper. No consumer of those headers or renewal notices was found. The installation package panel displays package features but not subscription expiry or renewal status.
 
-Access is eventually blocked on expiry, but an installation administrator may not get useful advance warning in MediFlow.
+Access is eventually blocked on expiry, but an installation administrator may not get useful advance warning in MediSphere.
 
 Relevant files: [LicenseCacheService.php](../vendor/kernelbridge/licensing-client-laravel/src/Services/LicenseCacheService.php), [LicenseMiddleware.php](../vendor/kernelbridge/licensing-client-laravel/src/Http/Middleware/LicenseMiddleware.php), [EnsureCentralLicense.php](../app/Http/Middleware/EnsureCentralLicense.php), [installation-setup.blade.php](../resources/views/components/admin/installation-setup.blade.php), [packages.blade.php](../resources/views/installation/packages.blade.php).
 
 ### 4. Upgrade and downgrade flow exists, but depends on entitlement refresh
 
-MediFlow correctly directs package and invoice changes to KernelBridge. An installation administrator can manually refresh the subscription, and the package schedules forced verification every 15 minutes. A verified response replaces the local entitlement snapshot, so upgrades and downgrades can take effect without recreating the installation.
+MediSphere correctly directs package and invoice changes to KernelBridge. An installation administrator can manually refresh the subscription, and the package schedules forced verification every 15 minutes. A verified response replaces the local entitlement snapshot, so upgrades and downgrades can take effect without recreating the installation.
 
 The background job requires a functioning Laravel scheduler and queue worker. If verification cannot reach KernelBridge, the last signed entitlements can remain usable during the configured offline grace window, up to 72 hours and never beyond license expiry. This is a deliberate availability trade-off, but it also means an entitlement downgrade or revocation may not be reflected immediately during an outage.
 
@@ -69,7 +69,7 @@ Relevant files: [InstallationActivationController.php](../app/Http/Controllers/I
 4. **Harden key rotation and recovery.** Prefer a dedicated signing key over silently relying on `APP_KEY`; document rotation and backup recovery. Keep host binding and signed-cache checks, while documenting that privileged host administrators can ultimately alter a PHP application they control.
 5. **Test configuration-tamper paths.** Add tests proving that changing client mode, licensing API configuration, `APP_KEY`, the signing key, device identity, cache payload, and entitlement revision cannot unlock a local/default plan in a client deployment.
 
-### C. MediFlow client setup and operations
+### C. MediSphere client setup and operations
 
 1. **Show subscription health on Installation Setup.** Display current status, primary and companion packages, enabled modules, expiry date, last verified time, offline-grace deadline, and last verification error. Keep “Refresh subscription” available to installation administrators.
 2. **Add renewal reminders.** Surface the package's three/two/one-month notice on the administrator dashboard. Offer email reminders to installation administrators if an authorized notification address and mail service are configured. Warnings should not block access before expiry.

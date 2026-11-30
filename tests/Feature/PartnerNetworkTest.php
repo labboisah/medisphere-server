@@ -172,7 +172,7 @@ class PartnerNetworkTest extends SpecialistWorkflowTest
     public function test_network_disable_blocks_portal_but_keeps_specialist(): void
     {
         [$c] = $this->dispatchCase();
-        config(['mediflow_modules.plans.specialist.modules' => ['core', 'access_control', 'specialist', 'patient_records', 'clinical_care', 'billing', 'reports']]);
+        config(['medisphere_modules.plans.specialist.modules' => ['core', 'access_control', 'specialist', 'patient_records', 'clinical_care', 'billing', 'reports']]);
         $this->get(route('partner.case', $c))->assertForbidden();
         $this->actingAs($this->origin, 'web');
         $this->get(route('specialist.index'))->assertOk();

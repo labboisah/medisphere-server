@@ -55,7 +55,7 @@
     ]
   },
   "resources/css/modern.css": {
-    "file": "assets/modern-Ch4LuEMU.css",
+    "file": "assets/modern-BMS24_E4.css",
     "src": "resources/css/modern.css",
     "isEntry": true,
     "name": "modern",
@@ -108,7 +108,7 @@
     ]
   },
   "resources/js/modern.js": {
-    "file": "assets/modern-BdNDxy4T.js",
+    "file": "assets/modern-CDnj0vPK.js",
     "name": "modern",
     "src": "resources/js/modern.js",
     "isEntry": true,

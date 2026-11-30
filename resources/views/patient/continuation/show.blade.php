@@ -2,7 +2,7 @@
 
 @section('title', 'Show.Blade')
 @section('page-title', 'Show.Blade')
-@section('page-subtitle', 'Mediflow workspace.')
+@section('page-subtitle', 'Medisphere workspace.')
 
 @section('title', 'Investigation Result')
 

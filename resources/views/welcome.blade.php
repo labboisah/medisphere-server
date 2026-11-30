@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>Mediflow | Healthcare Software Solution</title>
+    <title>Medisphere | Healthcare Software Solution</title>
     <link rel="icon" href="{{ asset('images/logo.png') }}" type="image/png">
     <link rel="stylesheet" href="{{ asset('css/modern-fallback.css') }}" data-modern-fallback>
 
@@ -30,10 +30,10 @@
             <div class="mx-auto flex max-w-screen-2xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
                 <a href="{{ url('/') }}" class="flex items-center gap-3">
                     <span class="inline-flex h-11 w-11 items-center justify-center rounded-md border border-med-line bg-white shadow-sm">
-                        <img src="{{ asset('images/logo.png') }}" alt="Mediflow" class="h-8 w-8 object-contain" width="32" height="32" style="width:32px;height:32px;max-width:32px;object-fit:contain;">
+                        <img src="{{ asset('images/logo.png') }}" alt="Medisphere" class="h-8 w-8 object-contain" width="32" height="32" style="width:32px;height:32px;max-width:32px;object-fit:contain;">
                     </span>
                     <span>
-                        <span class="block text-lg font-semibold leading-5 text-med-ink">Mediflow</span>
+                        <span class="block text-lg font-semibold leading-5 text-med-ink">Medisphere</span>
                         <span class="block text-xs font-semibold uppercase tracking-wide text-med-muted">Health Suite</span>
                     </span>
                 </a>
@@ -58,7 +58,7 @@
                 </div>
 
                 <h1 class="max-w-4xl text-4xl font-semibold leading-tight text-med-ink sm:text-5xl lg:text-6xl">Software solution for hospitals and other health sectors.</h1>
-                <p class="mt-6 max-w-2xl text-lg leading-8 text-med-muted">Mediflow connects patient records, clinical care, diagnostics, pharmacy, maternity, finance, reports, roles, and licensed modules in one practical workspace.</p>
+                <p class="mt-6 max-w-2xl text-lg leading-8 text-med-muted">Medisphere connects patient records, clinical care, diagnostics, pharmacy, maternity, finance, reports, roles, and licensed modules in one practical workspace.</p>
 
                 <div class="mt-8 flex flex-wrap gap-3">
                     @if (Route::has('login'))
@@ -84,12 +84,12 @@
             </div>
         </section>
 
-                        <section class="about-mediflow-section bg-white">
-            <div class="about-mediflow-content mx-auto grid max-w-screen-2xl items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-[0.82fr_1.18fr] lg:px-8">
+                        <section class="about-medisphere-section bg-white">
+            <div class="about-medisphere-content mx-auto grid max-w-screen-2xl items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-[0.82fr_1.18fr] lg:px-8">
                 <div>
-                    <h2 class="text-3xl font-semibold text-med-ink">About Mediflow</h2>
+                    <h2 class="text-3xl font-semibold text-med-ink">About Medisphere</h2>
                     <p class="mt-3 text-lg font-semibold leading-7 text-med-primary">A practical digital backbone for modern healthcare facilities.</p>
-                    <p class="mt-4 text-base leading-7 text-med-muted">Mediflow helps hospitals, clinics, diagnostic centers, maternity facilities, and pharmacies run daily operations from one organized workspace. It brings patient care, billing, stock, reports, licensing, and staff access together so teams can work faster with clearer information.</p>
+                    <p class="mt-4 text-base leading-7 text-med-muted">Medisphere helps hospitals, clinics, diagnostic centers, maternity facilities, and pharmacies run daily operations from one organized workspace. It brings patient care, billing, stock, reports, licensing, and staff access together so teams can work faster with clearer information.</p>
                 </div>
 
                 <div class="mission-vision-block mission-vision-card rounded-md border border-med-line bg-white p-5">
@@ -105,7 +105,7 @@
                     </div>
 
                     <div class="mission-vision-image" aria-hidden="true">
-                        <img src="{{ asset('images/mediflow.png') }}" alt="Mediflow" class="w-full object-contain" style="max-height:170px;object-fit:contain;">
+                        <img src="{{ asset('images/medisphere.png') }}" alt="Medisphere" class="w-full object-contain" style="max-height:170px;object-fit:contain;">
                     </div>
                 </div>
             </div>
@@ -114,13 +114,13 @@
             <div class="mx-auto max-w-screen-2xl px-4 py-12 sm:px-6 lg:px-8">
                 <div class="max-w-3xl">
                     <h2 class="text-3xl font-semibold text-med-ink">How it works</h2>
-                    <p class="mt-4 text-base leading-7 text-med-muted">Mediflow can work in two simple ways. If you want users to access it through the internet, choose online installation. If you want it to work only inside your hospital, clinic, pharmacy, or diagnostic center, choose offline installation. Both options give your staff the same organized workspace.</p>
+                    <p class="mt-4 text-base leading-7 text-med-muted">Medisphere can work in two simple ways. If you want users to access it through the internet, choose online installation. If you want it to work only inside your hospital, clinic, pharmacy, or diagnostic center, choose offline installation. Both options give your staff the same organized workspace.</p>
                 </div>
 
                 <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach([
-                        ['01', 'Choose how you want to use it', 'Use Mediflow online when staff need access through the internet, or offline when the system should work only inside your facility.', []],
-                        ['02', 'Online works through the internet', 'With online setup, the system is hosted on a server and users can log in from approved locations using a secure web address.', ['Domain name for opening the system', 'VPS server where Mediflow is hosted', 'Active subscription for modules, updates, and support']],
+                        ['01', 'Choose how you want to use it', 'Use Medisphere online when staff need access through the internet, or offline when the system should work only inside your facility.', []],
+                        ['02', 'Online works through the internet', 'With online setup, the system is hosted on a server and users can log in from approved locations using a secure web address.', ['Domain name for opening the system', 'VPS server where Medisphere is hosted', 'Active subscription for modules, updates, and support']],
                         ['03', 'Offline works inside the facility', 'With offline setup, one laptop or desktop can serve as the local server. Staff connect through LAN or Wi-Fi, even without internet.', ['LAN or Wi-Fi network inside the facility', 'Laptop or desktop to serve as the local server', 'For small clinics, one router can serve nearby devices']],
                         ['04', 'Staff start their daily work', 'After setup, each staff member logs in, sees only the tools they are allowed to use, and manages patients, billing, stock, reports, or clinical work.', []],
                     ] as $step)
@@ -187,7 +187,7 @@
             <div class="mx-auto max-w-screen-2xl px-4 py-12 sm:px-6 lg:px-8">
                 <div class="max-w-3xl">
                     <h2 class="text-3xl font-semibold text-med-ink">Facility Workspace</h2>
-                    <p class="mt-4 text-base leading-7 text-med-muted">Mediflow follows patient information from the first record to payment, care, admission, and final discharge. Each department sees the part of the journey they need, while the facility keeps one connected patient history.</p>
+                    <p class="mt-4 text-base leading-7 text-med-muted">Medisphere follows patient information from the first record to payment, care, admission, and final discharge. Each department sees the part of the journey they need, while the facility keeps one connected patient history.</p>
                 </div>
 
                 <section class="patient-flow-card mt-8 rounded-md border border-med-line bg-white p-5 shadow-panel">
@@ -252,10 +252,10 @@
             <div class="mx-auto grid max-w-screen-2xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
                 <div>
                     <h2 class="text-3xl font-semibold text-med-ink">Partner with us</h2>
-                    <p class="mt-4 text-base leading-7 text-med-muted">We welcome sales agents and technical support partners who can help introduce Mediflow to healthcare providers, assist with onboarding, or support clients where needed.</p>
+                    <p class="mt-4 text-base leading-7 text-med-muted">We welcome sales agents and technical support partners who can help introduce Medisphere to healthcare providers, assist with onboarding, or support clients where needed.</p>
                     <div class="mt-6 grid gap-4 sm:grid-cols-2">
-                        <div class="rounded-md border border-med-line bg-white p-5 shadow-sm"><h3 class="text-base font-semibold text-med-ink">Sales agent</h3><p class="mt-3 text-sm leading-6 text-med-muted">Promote Mediflow to hospitals, clinics, diagnostic centers, maternity facilities, and pharmacies in your network.</p></div>
-                        <div class="rounded-md border border-med-line bg-white p-5 shadow-sm"><h3 class="text-base font-semibold text-med-ink">Technical support</h3><p class="mt-3 text-sm leading-6 text-med-muted">Support installation, user training, troubleshooting, and client success for facilities using Mediflow.</p></div>
+                        <div class="rounded-md border border-med-line bg-white p-5 shadow-sm"><h3 class="text-base font-semibold text-med-ink">Sales agent</h3><p class="mt-3 text-sm leading-6 text-med-muted">Promote Medisphere to hospitals, clinics, diagnostic centers, maternity facilities, and pharmacies in your network.</p></div>
+                        <div class="rounded-md border border-med-line bg-white p-5 shadow-sm"><h3 class="text-base font-semibold text-med-ink">Technical support</h3><p class="mt-3 text-sm leading-6 text-med-muted">Support installation, user training, troubleshooting, and client success for facilities using Medisphere.</p></div>
                     </div>
                 </div>
 
@@ -276,7 +276,7 @@
 
         <footer class="mx-auto max-w-screen-2xl px-4 py-6 text-sm text-med-muted sm:px-6 lg:px-8">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p>&copy; 2026 Mediflow Health Suite. All rights reserved.</p>
+                <p>&copy; 2026 Medisphere Health Suite. All rights reserved.</p>
                 <p>Hospitals | Clinics | Pharmacies | Diagnostics | Maternity Care</p>
             </div>
         </footer>

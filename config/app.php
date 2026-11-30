@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'MEDIFLOW'),
+    'name' => env('APP_NAME', 'MEDISPHERE'),
     'mode' => strtolower(trim((string) env('APP_MODE', 'standalone'))),
 
     'title' => env('APP_TITLE', 'MEDICAL RECORD FLOW, SOKOTO'),

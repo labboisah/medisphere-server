@@ -84,7 +84,7 @@
         @endauth
 
         <div x-data="{ show: false, message: '', type: 'success' }"
-             x-on:mediflow-toast.window="
+             x-on:medisphere-toast.window="
                 message = $event.detail.message;
                 type = $event.detail.type || 'success';
                 show = true;

@@ -119,7 +119,7 @@ final class ProductEntitlementService
     {
         $module = $this->permissionModule($permission);
         if ($module === null) {
-            Log::debug('mediflow.entitlement.permission_denied', [
+            Log::debug('medisphere.entitlement.permission_denied', [
                 'permission' => $permission->name,
                 'reason' => 'unmapped_permission',
             ]);
@@ -167,7 +167,7 @@ final class ProductEntitlementService
     public function catalog(): array
     {
         $definitions = (array) config('entitlement_framework.module_capabilities', []);
-        $labels = (array) config('mediflow_modules.features', []);
+        $labels = (array) config('medisphere_modules.features', []);
         $descriptions = (array) config('entitlement_framework.module_descriptions', []);
         $groups = (array) config('entitlement_framework.module_groups', []);
         $groupedModules = collect($groups)->flatten()->all();
@@ -175,7 +175,7 @@ final class ProductEntitlementService
         sort($groupedModules);
         sort($configuredModules);
         if ($groupedModules !== $configuredModules) {
-            throw new \LogicException('MediFlow entitlement module groups must contain every catalog module exactly once.');
+            throw new \LogicException('MediSphere entitlement module groups must contain every catalog module exactly once.');
         }
 
         $packages = [];
@@ -184,7 +184,7 @@ final class ProductEntitlementService
                 'key' => $packageKey,
                 'modules' => array_map(function (string $module) use ($definitions, $labels, $descriptions): array {
                     if (! isset($definitions[$module], $labels[$module], $descriptions[$module])) {
-                        throw new \LogicException("MediFlow entitlement catalog is missing the '$module' module definition.");
+                        throw new \LogicException("MediSphere entitlement catalog is missing the '$module' module definition.");
                     }
 
                     return [
@@ -200,7 +200,7 @@ final class ProductEntitlementService
         }
 
         $plans = [];
-        foreach ((array) config('mediflow_modules.plans', []) as $planKey => $plan) {
+        foreach ((array) config('medisphere_modules.plans', []) as $planKey => $plan) {
             $modules = (array) ($plan['modules'] ?? []);
             if (in_array('*', $modules, true)) {
                 $modules = $configuredModules;
@@ -216,7 +216,7 @@ final class ProductEntitlementService
 
         return [
             'schema_version' => (int) config('entitlement_framework.schema_version', 1),
-            'product_code' => (string) config('entitlement_framework.product_code', 'MEDIFLOW'),
+            'product_code' => (string) config('entitlement_framework.product_code', 'MEDISPHERE'),
             'catalog_revision' => (int) config('entitlement_framework.catalog_revision', 1),
             'packages' => $packages,
             'plans' => $plans,
@@ -244,6 +244,13 @@ final class ProductEntitlementService
             'license_usable' => $usable,
             'license_status' => $state->status,
             'license_reason' => $usable ? 'active' : $this->cache->activationRequirementReason(),
+            'activation_source' => $state->credential_kind === 'installation_bearer'
+                ? (is_string($claims['platform_account_link_uuid'] ?? null) ? 'platform_account' : 'direct')
+                : ($state->encrypted_license_key ? 'legacy_key' : null),
+            'licensing_mode' => is_string($claims['licensing_mode'] ?? null) ? $claims['licensing_mode'] : null,
+            'installation_uuid' => $state->installation_identifier,
+            'signature_verified' => $claims !== null,
+            'snapshot_issued_at' => $issuedAt?->toIso8601String(),
             'source' => $framework['source'] ?? ($state->credential_kind === 'installation_bearer' ? 'legacy' : null),
             'catalog_revision' => $framework['catalog_revision'] ?? null,
             'source_revision' => $framework['source_revision'] ?? null,
@@ -282,7 +289,7 @@ final class ProductEntitlementService
         ];
 
         if (! $result['allowed']) {
-            Log::debug('mediflow.entitlement.denied', [
+            Log::debug('medisphere.entitlement.denied', [
                 'grant_key' => $grantKey,
                 'module' => $module,
                 'reason' => $status,
