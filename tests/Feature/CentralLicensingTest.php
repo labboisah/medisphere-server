@@ -835,8 +835,8 @@ class CentralLicensingTest extends TestCase
     {
         Http::fake([
             'https://platform.test/api/v1/server-activations/exchange' => Http::response([
-                'message' => 'The Platform activation code is invalid, expired, or replaced.',
-                'code' => 'activation_code_invalid',
+                'message' => 'This Platform activation code has expired. Issue a fresh code for this registered installation.',
+                'code' => 'activation_code_expired',
             ], 422),
         ]);
 
@@ -845,7 +845,25 @@ class CentralLicensingTest extends TestCase
             'email' => 'platform-admin@example.test',
             'password' => 'platform-admin-password',
         ])->assertSessionHasErrors([
-            'platform_code' => 'The Platform activation code is invalid, expired, or was replaced. Issue a new code for this registered server and use the latest one.',
+            'platform_code' => 'This Platform activation code has expired. Issue a fresh code for this registered installation.',
+        ]);
+    }
+
+    public function test_platform_exchange_explains_when_code_is_not_found_in_this_platform_environment(): void
+    {
+        Http::fake([
+            'https://platform.test/api/v1/server-activations/exchange' => Http::response([
+                'message' => 'MediSphere Platform could not find this code.',
+                'code' => 'activation_code_not_found',
+            ], 422),
+        ]);
+
+        $this->post('/license/platform-account', [
+            'platform_code' => 'MSP-CODE-FROM-ANOTHER-PLATFORM',
+            'email' => 'platform-admin@example.test',
+            'password' => 'platform-admin-password',
+        ])->assertSessionHasErrors([
+            'platform_code' => 'MediSphere Platform could not find this code. Confirm you entered the latest code issued for this registered server in the same Platform environment.',
         ]);
     }
 

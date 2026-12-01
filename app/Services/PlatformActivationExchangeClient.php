@@ -41,6 +41,12 @@ final class PlatformActivationExchangeClient
 
         if (! $response->successful()) {
             $message = match ($response->json('code')) {
+                'activation_code_not_found' => 'MediSphere Platform could not find this code. Confirm you entered the latest code issued for this registered server in the same Platform environment.',
+                'activation_code_not_issued' => 'This registered installation no longer has an issued Platform activation code. Issue a new code from its Platform installation record.',
+                'activation_code_expiry_missing' => 'This Platform activation code has no expiry recorded. Issue a fresh code for this registered installation.',
+                'activation_code_expired' => 'This Platform activation code has expired. Issue a fresh code for this registered installation.',
+                'activation_code_hash_mismatch' => 'The Platform activation code record could not be verified. Issue a fresh code; if this persists, check that Platform instances share the same APP_KEY and database.',
+                'kernelbridge_activation_code_missing' => 'Platform found the code, but its linked KernelBridge activation code is missing. Recover or issue a code from the registered installation.',
                 'activation_code_invalid' => 'The Platform activation code is invalid, expired, or was replaced. Issue a new code for this registered server and use the latest one.',
                 'invalid_credentials' => 'MediSphere Platform rejected the account email or password.',
                 'server_management_forbidden' => 'This Platform account does not have permission to manage the registered server.',
