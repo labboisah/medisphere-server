@@ -29,6 +29,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -795,6 +796,33 @@ class CentralLicensingTest extends TestCase
         $this->assertSame($platformUuid, $this->cache->state()->installation_identifier);
         $this->assertFalse($this->cache->hasUsableLicense());
         $this->assertFalse(Storage::disk('local')->exists('licensing/server-url.txt'));
+    }
+
+    public function test_platform_activation_logs_kernelbridge_connection_failure_without_activation_credentials(): void
+    {
+        config(['kernelbridge-licensing.deployment.strict_profile' => false]);
+        $platformUuid = (string) Str::uuid();
+        Http::fake(['*' => Http::sequence()
+            ->push(['data' => [
+                'installation_uuid' => $platformUuid,
+                'activation_code' => 'KBI-PLATFORM-ISSUED',
+            ]], 200)
+            ->pushFailedConnection()]);
+        Log::shouldReceive('warning')->once()->withArgs(function (string $message, array $context): bool {
+            return $message === 'KernelBridge activation API unavailable'
+                && ($context['host'] ?? null) === 'licensing.test'
+                && is_string($context['cause'] ?? null)
+                && $context['cause'] !== ''
+                && ! array_key_exists('activation_code', $context);
+        });
+
+        $this->post('/license/platform-account', [
+            'platform_code' => 'MSP-PLATFORM-CODE',
+            'email' => 'platform-admin@example.test',
+            'password' => 'platform-admin-password',
+        ])->assertSessionHasErrors([
+            'platform_code' => 'KernelBridge activation is temporarily unavailable. Check KERNELBRIDGE_API_URL and the Server logs before trying again.',
+        ]);
     }
 
     public function test_platform_exchange_rejects_untrusted_non_https_url_without_sending_credentials(): void

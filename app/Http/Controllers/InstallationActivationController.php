@@ -9,6 +9,7 @@ use App\Services\LicensingConnection;
 use App\Services\PlatformActivationExchangeClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use KernelBridge\LicensingClient\Exceptions\KernelBridgeApiException;
@@ -129,8 +130,13 @@ class InstallationActivationController extends Controller
                 ->withInput($request->except(['platform_code', 'email', 'password']));
         } catch (ConnectionException) {
             return back()->withErrors(['platform_code' => 'Could not connect to MediSphere Platform. Check the configured Platform URL and try again.']);
-        } catch (KernelBridgeUnavailableException) {
-            return back()->withErrors(['platform_code' => 'KernelBridge could not complete activation. Check its configured API URL and try again.']);
+        } catch (KernelBridgeUnavailableException $exception) {
+            Log::warning('KernelBridge activation API unavailable', [
+                'host' => parse_url((string) config('kernelbridge-licensing.api_url'), PHP_URL_HOST),
+                'cause' => $exception->getPrevious()?->getMessage(),
+            ]);
+
+            return back()->withErrors(['platform_code' => 'KernelBridge activation is temporarily unavailable. Check KERNELBRIDGE_API_URL and the Server logs before trying again.']);
         } catch (KernelBridgeApiException $exception) {
             return back()->withErrors(['platform_code' => $exception->getMessage()]);
         } catch (LogicException $exception) {
