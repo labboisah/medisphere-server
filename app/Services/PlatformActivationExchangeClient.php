@@ -26,12 +26,14 @@ final class PlatformActivationExchangeClient
             throw new LogicException('Platform activation is not configured with a trusted HTTPS URL.');
         }
 
+        $apiPrefix = str_ends_with(rtrim($parts['path'] ?? '', '/'), '/api/v1') ? '' : '/api/v1';
+        $endpoint = rtrim($baseUrl, '/').$apiPrefix.'/server-activations/exchange';
         $response = Http::acceptJson()
             ->asJson()
             ->connectTimeout(5)
             ->timeout(15)
             ->withOptions(['allow_redirects' => false])
-            ->post(rtrim($baseUrl, '/').'/api/v1/server-activations/exchange', [
+            ->post($endpoint, [
                 'activation_code' => $platformCode,
                 'email' => $email,
                 'password' => $password,
@@ -39,7 +41,8 @@ final class PlatformActivationExchangeClient
 
         if (! $response->successful()) {
             $message = match ($response->status()) {
-                401, 403, 404, 422 => 'MediSphere Platform rejected the activation code or account credentials.',
+                401, 403, 422 => 'MediSphere Platform rejected the activation code or account credentials.',
+                404 => 'MediSphere Platform activation endpoint was not found. Check MEDISPHERE_PLATFORM_URL.',
                 429 => 'Too many activation attempts. Wait a minute and try again.',
                 default => 'MediSphere Platform could not complete activation. Try again later.',
             };

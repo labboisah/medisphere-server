@@ -740,6 +740,7 @@ class CentralLicensingTest extends TestCase
     {
         $platformUuid = (string) Str::uuid();
         config(['kernelbridge-licensing.deployment.strict_profile' => false]);
+        config(['kernelbridge-licensing.platform_url' => 'https://platform.test/api/v1']);
         $platformUrl = 'https://platform.test/api/v1/server-activations/exchange';
         Http::fake(function (ClientRequest $request) use ($platformUrl, $platformUuid) {
             if ($request->url() === $platformUrl) {
@@ -789,6 +790,26 @@ class CentralLicensingTest extends TestCase
         ])->assertSessionHasErrors('platform_code');
 
         Http::assertNothingSent();
+    }
+
+    public function test_platform_exchange_accepts_root_url_without_duplicating_api_prefix(): void
+    {
+        config(['kernelbridge-licensing.platform_url' => 'https://platform.test']);
+        $installationUuid = (string) Str::uuid();
+        $exchangeUrl = 'https://platform.test/api/v1/server-activations/exchange';
+        Http::fake([$exchangeUrl => Http::response(['data' => [
+            'installation_uuid' => $installationUuid,
+            'activation_code' => 'KBI-TEST-CODE',
+        ]])]);
+
+        $result = app(\App\Services\PlatformActivationExchangeClient::class)->exchange(
+            'MSP-TEST-CODE',
+            'admin@example.test',
+            'password',
+        );
+
+        $this->assertSame($installationUuid, $result['installation_uuid']);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === $exchangeUrl);
     }
 
     public function test_platform_registered_installation_uuid_is_bound_and_consumed_exactly(): void
