@@ -24,6 +24,13 @@
             <input id="device_name" name="device_name" maxlength="255" value="{{ old('device_name', 'MediSphere installation') }}" />
             <div class="actions"><button type="submit" @disabled(!$platformConfigured)>Activate and continue to setup</button></div>
         </form>
+        @if($canVerifyExistingActivation)
+            <form method="post" action="{{ route('kernelbridge.license.verify') }}">
+                @csrf
+                <p>If this server was activated before, check its existing KernelBridge activation instead of entering another Platform code.</p>
+                <div class="actions"><button type="submit">Refresh existing activation</button></div>
+            </form>
+        @endif
         @if($platformActivationUrl)<p><a href="{{ $platformActivationUrl }}">Open MediSphere Platform</a></p>@endif
     @endif
 </section>

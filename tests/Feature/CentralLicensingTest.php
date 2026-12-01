@@ -736,6 +736,25 @@ class CentralLicensingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_existing_installation_admin_can_refresh_activation_from_the_activation_screen(): void
+    {
+        User::withoutEvents(function (): void {
+            $user = new User([
+                'name' => 'Installation Owner',
+                'email' => 'owner@example.test',
+                'password' => 'old-password',
+            ]);
+            $user->is_installation_admin = true;
+            $user->save();
+        });
+
+        $this->actingAs(User::query()->where('email', 'owner@example.test')->firstOrFail())
+            ->get('/license')
+            ->assertOk()
+            ->assertSee('Refresh existing activation')
+            ->assertSee('action="'.route('kernelbridge.license.verify').'"', false);
+    }
+
     public function test_platform_activation_exchanges_code_and_credentials_before_kernelbridge_activation(): void
     {
         $platformUuid = (string) Str::uuid();

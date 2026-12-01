@@ -47,6 +47,7 @@ class InstallationActivationController extends Controller
             'platformActivationUrl' => $this->platformActivationUrl(),
             'platformConfigured' => $this->platformConfigured(),
             'needsLogin' => $onboarding->hasAdministrator() && ! $request->user()?->is_installation_admin,
+            'canVerifyExistingActivation' => $request->user()?->is_installation_admin === true,
         ]);
     }
 
