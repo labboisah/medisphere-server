@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/license', [InstallationActivationController::class, 'show'])->name('kernelbridge.license.show');
 Route::get('/license/platform-account', [InstallationActivationController::class, 'platformAccount'])->name('kernelbridge.license.platform');
+Route::post('/license/platform-account', [InstallationActivationController::class, 'activateFromPlatform'])->middleware('throttle:5,1')->name('kernelbridge.license.activate-platform');
 Route::post('/license', [InstallationActivationController::class, 'activate'])->middleware('throttle:5,1')->name('kernelbridge.license.activate');
 Route::post('/license/verify', [InstallationActivationController::class, 'refresh'])->middleware(['auth', 'installation.admin', 'throttle:10,1'])->name('kernelbridge.license.verify');
 Route::delete('/license', [InstallationActivationController::class, 'deactivate'])->middleware(['auth', 'installation.admin', 'throttle:5,1'])->name('kernelbridge.license.deactivate');

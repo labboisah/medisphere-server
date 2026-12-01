@@ -1,6 +1,6 @@
 ﻿<?php
 
-namespace App\Finance\Services;
+namespace App\Services\Finance;
 
 use App\Models\Bill;
 use App\Models\BillService;

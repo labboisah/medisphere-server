@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\PlatformActivationException;
 use App\Services\InstallationBinding;
 use App\Services\InstallationOnboarding;
 use App\Services\LicensingConnection;
+use App\Services\PlatformActivationExchangeClient;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use KernelBridge\LicensingClient\Exceptions\KernelBridgeApiException;
 use KernelBridge\LicensingClient\Exceptions\KernelBridgeUnavailableException;
-use KernelBridge\LicensingClient\Services\DeploymentProfileException;
 use KernelBridge\LicensingClient\Services\LicenseActivationService;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
 use KernelBridge\LicensingClient\Services\LicenseVerificationService;
-use KernelBridge\LicensingClient\Services\LicensingPolicyService;
+use LogicException;
 
 class InstallationActivationController extends Controller
 {
@@ -20,39 +24,12 @@ class InstallationActivationController extends Controller
         Request $request,
         LicenseCacheService $cache,
         InstallationOnboarding $onboarding,
-        LicensingPolicyService $policyService,
     ) {
         if ($cache->hasUsableLicense() && ($onboarding->completed() || $onboarding->hasAdministrator() || $onboarding->hasGrant($request))) {
             return redirect($onboarding->completed() ? '/' : route('installation.setup'));
         }
 
-        $licensingPolicy = null;
-        $licensingPolicyError = null;
-        if (! $cache->hasUsableLicense()) {
-            try {
-                $licensingPolicy = $policyService->current();
-            } catch (KernelBridgeApiException|KernelBridgeUnavailableException|DeploymentProfileException $exception) {
-                $licensingPolicyError = $exception->getMessage();
-            }
-        }
-
-        if ($licensingPolicy && ($licensingPolicy['licensing_mode'] ?? null) === 'platform_account') {
-            return $this->platformActivation($request, $cache, $onboarding);
-        }
-
-        return view('kernelbridge-licensing::activation', [
-            'state' => $cache->state(),
-            'hasUsableLicense' => $cache->hasUsableLicense(),
-            'activationReason' => $cache->activationRequirementReason(),
-            'activationMessage' => $cache->activationRequirementMessage(),
-            'licenseStatus' => $cache->status(),
-            'productCode' => config('kernelbridge-licensing.product_code'),
-            'legacyActivationEnabled' => (bool) config('kernelbridge-licensing.legacy_activation_enabled', false),
-            'licensingPolicy' => $licensingPolicy,
-            'licensingPolicyError' => $licensingPolicyError,
-            'platformActivationUrl' => $this->platformActivationUrl(),
-            'needsLogin' => $onboarding->hasAdministrator() && ! $request->user()?->is_installation_admin,
-        ]);
+        return $this->platformActivation($request, $cache, $onboarding);
     }
 
     public function platformAccount(Request $request, LicenseCacheService $cache, InstallationOnboarding $onboarding)
@@ -69,19 +46,108 @@ class InstallationActivationController extends Controller
         return view('installation.platform-activation', [
             'installationUuid' => $cache->state()->installation_identifier,
             'platformActivationUrl' => $this->platformActivationUrl(),
+            'platformConfigured' => $this->platformConfigured(),
             'needsLogin' => $onboarding->hasAdministrator() && ! $request->user()?->is_installation_admin,
         ]);
     }
 
     private function platformActivationUrl(): ?string
     {
-        $url = config('kernelbridge-licensing.portal_urls.platform_activation');
-        if (! is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false
-            || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+        return $this->trustedHttpsUrl(config('kernelbridge-licensing.portal_urls.platform_activation'))
+            ?? $this->trustedHttpsUrl(config('kernelbridge-licensing.platform_url'));
+    }
+
+    private function platformConfigured(): bool
+    {
+        return $this->trustedHttpsUrl(config('kernelbridge-licensing.platform_url')) !== null;
+    }
+
+    private function trustedHttpsUrl(mixed $url): ?string
+    {
+        if (! is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $parts = parse_url($url);
+        if (! is_array($parts)
+            || ($parts['scheme'] ?? null) !== 'https'
+            || empty($parts['host'])
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || isset($parts['query'])
+            || isset($parts['fragment'])) {
             return null;
         }
 
         return $url;
+    }
+
+    public function activateFromPlatform(
+        Request $request,
+        PlatformActivationExchangeClient $platform,
+        LicenseActivationService $activation,
+        LicenseCacheService $cache,
+        InstallationOnboarding $onboarding,
+        InstallationBinding $binding,
+    ) {
+        if ($onboarding->hasAdministrator()) {
+            if (! $request->user()) {
+                return redirect()->guest(route('login'));
+            }
+            abort_unless($request->user()->is_installation_admin, 403);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'platform_code' => ['required', 'string', 'max:255'],
+            'installation_uuid' => ['required', 'uuid'],
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:255'],
+            'device_name' => ['nullable', 'string', 'max:255'],
+        ]);
+        if ($validator->fails()) {
+            return back()
+                ->withErrors($validator)
+                ->withInput($request->except(['platform_code', 'email', 'password']));
+        }
+
+        $data = $validator->validated();
+        try {
+            $exchange = $platform->exchange(
+                trim($data['platform_code']),
+                $data['installation_uuid'],
+                $data['email'],
+                $data['password'],
+            );
+            if (strtolower($exchange['installation_uuid']) !== strtolower($data['installation_uuid'])) {
+                return back()->withErrors(['platform_code' => 'The Platform returned a different installation ID. Check the code and try again.']);
+            }
+
+            $binding->bind($exchange['installation_uuid']);
+            $activation->activateWithCode($exchange['activation_code'], $data['device_name'] ?? config('app.name'));
+            if (! $cache->hasUsableLicense()) {
+                return back()->withErrors(['platform_code' => 'The subscription is not active. Settle its invoice and try again.']);
+            }
+        } catch (PlatformActivationException $exception) {
+            return back()->withErrors(['platform_code' => $exception->getMessage()]);
+        } catch (ValidationException $exception) {
+            return back()
+                ->withErrors($exception->errors())
+                ->withInput($request->except(['platform_code', 'email', 'password']));
+        } catch (ConnectionException) {
+            return back()->withErrors(['platform_code' => 'Could not connect to MediSphere Platform. Check the configured Platform URL and try again.']);
+        } catch (KernelBridgeUnavailableException) {
+            return back()->withErrors(['platform_code' => 'KernelBridge could not complete activation. Check its configured API URL and try again.']);
+        } catch (KernelBridgeApiException $exception) {
+            return back()->withErrors(['platform_code' => $exception->getMessage()]);
+        } catch (LogicException $exception) {
+            return back()->withErrors([
+                'platform_code' => $exception->getMessage() ?: 'Platform activation is not configured. Ask the deployment administrator to verify the HTTPS Platform URL and KernelBridge settings.',
+            ]);
+        }
+
+        $onboarding->grant($request);
+
+        return redirect($onboarding->completed() ? '/' : route('installation.setup'));
     }
 
     public function activate(Request $request, LicenseActivationService $activation, LicenseCacheService $cache, InstallationOnboarding $onboarding)

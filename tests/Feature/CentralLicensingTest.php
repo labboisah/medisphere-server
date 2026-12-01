@@ -75,6 +75,7 @@ class CentralLicensingTest extends TestCase
             'kernelbridge-licensing.product_code' => 'MEDISPHERE',
             'kernelbridge-licensing.api_url' => 'https://licensing.test/api/v1',
             'kernelbridge-licensing.api_token' => 'test-token',
+            'kernelbridge-licensing.platform_url' => 'https://platform.test',
             'kernelbridge-licensing.signature_key' => 'test-cache-signing-secret',
         ]);
         foreach (glob(base_path('vendor/kernelbridge/licensing-client-laravel/database/migrations/*.php')) as $path) {
@@ -209,10 +210,11 @@ class CentralLicensingTest extends TestCase
 
         $this->get('/license')->assertOk()
             ->assertSee('KernelBridge')
-            ->assertSee('vendor/kernelbridge-licensing/kernelbridge-logo.png')
-            ->assertSee('<title>Activate KernelBridge</title>', false)
-            ->assertSee('Activate your MediSphere installation.')
-            ->assertSee('name="activation_code"', false)
+            ->assertSee('<title>Activate MediSphere</title>', false)
+            ->assertSee('Activate your MediSphere server')
+            ->assertSee('name="platform_code"', false)
+            ->assertSee('name="email"', false)
+            ->assertSee('name="password"', false)
             ->assertDontSee('MEDISPHERE ? ACTIVATE ? INSTALLATION SETUP ? WELCOME')
             ->assertDontSee('name="server_url"', false);
         $this->post('/license', [
@@ -726,8 +728,67 @@ class CentralLicensingTest extends TestCase
         Http::fake();
         $this->get('/license/platform-account')->assertOk()
             ->assertSee('name="installation_uuid"', false)
-            ->assertSee('Required for codes issued for a registered server.')
-            ->assertSee('name="activation_code"', false);
+            ->assertSee('MediSphere Platform activation code')
+            ->assertSee('name="platform_code"', false)
+            ->assertSee('name="email"', false)
+            ->assertSee('name="password"', false);
+        Http::assertNothingSent();
+    }
+
+    public function test_platform_activation_exchanges_code_and_credentials_before_kernelbridge_activation(): void
+    {
+        $platformUuid = (string) Str::uuid();
+        config(['kernelbridge-licensing.deployment.strict_profile' => false]);
+        $platformUrl = 'https://platform.test/api/v1/server-activations/exchange';
+        Http::fake(function (ClientRequest $request) use ($platformUrl, $platformUuid) {
+            if ($request->url() === $platformUrl) {
+                return Http::response(['data' => [
+                    'installation_uuid' => $platformUuid,
+                    'activation_code' => 'KBI-PLATFORM-ISSUED',
+                ]], 200);
+            }
+            if (str_ends_with($request->url(), '/installations/activate')) {
+                return Http::response(['success' => false, 'message' => 'Test KernelBridge rejection.'], 422);
+            }
+
+            return Http::response(['success' => false], 500);
+        });
+
+        $this->post('/license/platform-account', [
+            'platform_code' => 'MSP-PLATFORM-CODE',
+            'installation_uuid' => strtoupper($platformUuid),
+            'email' => 'platform-admin@example.test',
+            'password' => 'platform-admin-password',
+            'device_name' => 'MediSphere test server',
+        ])->assertSessionHasErrors('platform_code');
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === $platformUrl
+            && $request->data()['activation_code'] === 'MSP-PLATFORM-CODE'
+            && $request->data()['installation_uuid'] === strtoupper($platformUuid)
+            && $request->data()['email'] === 'platform-admin@example.test'
+            && $request->data()['password'] === 'platform-admin-password');
+        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/installations/activate')
+            && $request->data()['activation_code'] === 'KBI-PLATFORM-ISSUED'
+            && $request->data()['installation_uuid'] === strtolower($platformUuid)
+            && $request->data()['device_name'] === 'MediSphere test server');
+
+        $this->assertSame($platformUuid, $this->cache->state()->installation_identifier);
+        $this->assertFalse($this->cache->hasUsableLicense());
+        $this->assertFalse(Storage::disk('local')->exists('licensing/server-url.txt'));
+    }
+
+    public function test_platform_exchange_rejects_untrusted_non_https_url_without_sending_credentials(): void
+    {
+        config(['kernelbridge-licensing.platform_url' => 'http://platform.test']);
+        Http::fake();
+
+        $this->post('/license/platform-account', [
+            'platform_code' => 'MSP-PLATFORM-CODE',
+            'installation_uuid' => (string) Str::uuid(),
+            'email' => 'platform-admin@example.test',
+            'password' => 'platform-admin-password',
+        ])->assertSessionHasErrors('platform_code');
+
         Http::assertNothingSent();
     }
 

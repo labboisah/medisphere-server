@@ -1,9 +1,10 @@
 <?php
 
 return [
-    'api_url' => env('KERNELBRIDGE_API_URL', 'https://kernelbridge.com/api/v1'),
+    'api_url' => env('KERNELBRIDGE_API_URL', 'https://kernelbridge.ng/api/v1'),
+    'platform_url' => env('MEDISPHERE_PLATFORM_URL'),
     'allowed_servers' => array_filter(array_map('trim', explode(',', (string) env('KERNELBRIDGE_ALLOWED_SERVERS', '')))),
-    'product_code' => 'MEDISPHERE',
+    'product_code' => 'MediSphere',
     'api_token' => env('KERNELBRIDGE_API_TOKEN'),
     'signature_key' => env('KERNELBRIDGE_CACHE_SIGNING_KEY', env('APP_KEY')),
     // Public raw Ed25519 keys, base64-encoded and indexed by KernelBridge key_id.
