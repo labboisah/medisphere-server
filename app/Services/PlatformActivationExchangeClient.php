@@ -12,7 +12,7 @@ final class PlatformActivationExchangeClient
     /**
      * @return array{activation_code: string, installation_uuid: string}
      */
-    public function exchange(string $platformCode, string $installationUuid, string $email, string $password): array
+    public function exchange(string $platformCode, string $email, string $password): array
     {
         $baseUrl = trim((string) config('kernelbridge-licensing.platform_url'));
         $parts = parse_url($baseUrl);
@@ -33,7 +33,6 @@ final class PlatformActivationExchangeClient
             ->withOptions(['allow_redirects' => false])
             ->post(rtrim($baseUrl, '/').'/api/v1/server-activations/exchange', [
                 'activation_code' => $platformCode,
-                'installation_uuid' => $installationUuid,
                 'email' => $email,
                 'password' => $password,
             ]);

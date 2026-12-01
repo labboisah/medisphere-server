@@ -723,11 +723,12 @@ class CentralLicensingTest extends TestCase
         $this->assertSame('legacy_key', app(ProductEntitlementService::class)->diagnostics()['activation_source']);
     }
 
-    public function test_platform_account_page_explains_the_installation_id_for_bound_codes(): void
+    public function test_platform_account_page_uses_compact_code_and_credentials_form(): void
     {
         Http::fake();
         $this->get('/license/platform-account')->assertOk()
-            ->assertSee('name="installation_uuid"', false)
+            ->assertDontSee('name="installation_uuid"', false)
+            ->assertSee('activation-card', false)
             ->assertSee('MediSphere Platform activation code')
             ->assertSee('name="platform_code"', false)
             ->assertSee('name="email"', false)
@@ -756,7 +757,6 @@ class CentralLicensingTest extends TestCase
 
         $this->post('/license/platform-account', [
             'platform_code' => 'MSP-PLATFORM-CODE',
-            'installation_uuid' => strtoupper($platformUuid),
             'email' => 'platform-admin@example.test',
             'password' => 'platform-admin-password',
             'device_name' => 'MediSphere test server',
@@ -764,7 +764,7 @@ class CentralLicensingTest extends TestCase
 
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === $platformUrl
             && $request->data()['activation_code'] === 'MSP-PLATFORM-CODE'
-            && $request->data()['installation_uuid'] === strtoupper($platformUuid)
+            && ! array_key_exists('installation_uuid', $request->data())
             && $request->data()['email'] === 'platform-admin@example.test'
             && $request->data()['password'] === 'platform-admin-password');
         Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/installations/activate')
@@ -784,7 +784,6 @@ class CentralLicensingTest extends TestCase
 
         $this->post('/license/platform-account', [
             'platform_code' => 'MSP-PLATFORM-CODE',
-            'installation_uuid' => (string) Str::uuid(),
             'email' => 'platform-admin@example.test',
             'password' => 'platform-admin-password',
         ])->assertSessionHasErrors('platform_code');

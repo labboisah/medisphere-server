@@ -44,7 +44,6 @@ class InstallationActivationController extends Controller
     private function platformActivation(Request $request, LicenseCacheService $cache, InstallationOnboarding $onboarding)
     {
         return view('installation.platform-activation', [
-            'installationUuid' => $cache->state()->installation_identifier,
             'platformActivationUrl' => $this->platformActivationUrl(),
             'platformConfigured' => $this->platformConfigured(),
             'needsLogin' => $onboarding->hasAdministrator() && ! $request->user()?->is_installation_admin,
@@ -99,7 +98,6 @@ class InstallationActivationController extends Controller
 
         $validator = Validator::make($request->all(), [
             'platform_code' => ['required', 'string', 'max:255'],
-            'installation_uuid' => ['required', 'uuid'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:255'],
             'device_name' => ['nullable', 'string', 'max:255'],
@@ -114,14 +112,9 @@ class InstallationActivationController extends Controller
         try {
             $exchange = $platform->exchange(
                 trim($data['platform_code']),
-                $data['installation_uuid'],
                 $data['email'],
                 $data['password'],
             );
-            if (strtolower($exchange['installation_uuid']) !== strtolower($data['installation_uuid'])) {
-                return back()->withErrors(['platform_code' => 'The Platform returned a different installation ID. Check the code and try again.']);
-            }
-
             $binding->bind($exchange['installation_uuid']);
             $activation->activateWithCode($exchange['activation_code'], $data['device_name'] ?? config('app.name'));
             if (! $cache->hasUsableLicense()) {
