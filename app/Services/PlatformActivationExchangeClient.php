@@ -40,11 +40,20 @@ final class PlatformActivationExchangeClient
             ]);
 
         if (! $response->successful()) {
-            $message = match ($response->status()) {
-                401, 403, 422 => 'MediSphere Platform rejected the activation code or account credentials.',
-                404 => 'MediSphere Platform activation endpoint was not found. Check MEDISPHERE_PLATFORM_URL.',
-                429 => 'Too many activation attempts. Wait a minute and try again.',
-                default => 'MediSphere Platform could not complete activation. Try again later.',
+            $message = match ($response->json('code')) {
+                'activation_code_invalid' => 'The Platform activation code is invalid, expired, or was replaced. Issue a new code for this registered server and use the latest one.',
+                'invalid_credentials' => 'MediSphere Platform rejected the account email or password.',
+                'server_management_forbidden' => 'This Platform account does not have permission to manage the registered server.',
+                'license_inactive' => "The organization's linked KernelBridge account is not active.",
+                default => match ($response->status()) {
+                    401 => 'MediSphere Platform rejected the account email or password.',
+                    403 => 'This Platform account is not authorized to manage servers.',
+                    404 => 'MediSphere Platform activation endpoint was not found. Check MEDISPHERE_PLATFORM_URL.',
+                    409 => "The organization's linked KernelBridge account is not active.",
+                    422 => 'MediSphere Platform rejected activation. Check the code and account details.',
+                    429 => 'Too many activation attempts. Wait a minute and try again.',
+                    default => 'MediSphere Platform could not complete activation. Try again later.',
+                },
             };
 
             throw new PlatformActivationException($message);

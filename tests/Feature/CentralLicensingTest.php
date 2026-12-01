@@ -812,6 +812,24 @@ class CentralLicensingTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === $exchangeUrl);
     }
 
+    public function test_platform_exchange_reports_when_code_is_expired_or_replaced(): void
+    {
+        Http::fake([
+            'https://platform.test/api/v1/server-activations/exchange' => Http::response([
+                'message' => 'The Platform activation code is invalid, expired, or replaced.',
+                'code' => 'activation_code_invalid',
+            ], 422),
+        ]);
+
+        $this->post('/license/platform-account', [
+            'platform_code' => 'MSP-OLD-CODE',
+            'email' => 'platform-admin@example.test',
+            'password' => 'platform-admin-password',
+        ])->assertSessionHasErrors([
+            'platform_code' => 'The Platform activation code is invalid, expired, or was replaced. Issue a new code for this registered server and use the latest one.',
+        ]);
+    }
+
     public function test_platform_registered_installation_uuid_is_bound_and_consumed_exactly(): void
     {
         $platformUuid = (string) Str::uuid();
