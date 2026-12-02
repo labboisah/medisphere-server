@@ -454,6 +454,40 @@ class CentralLicensingTest extends TestCase
         $this->assertFalse((new CentralLicenseService($this->cache))->moduleEnabled('pharmacy'));
     }
 
+    public function test_legacy_snapshot_can_use_stable_module_grant_keys_when_not_strict(): void
+    {
+        config(['entitlement_framework.strict_enforcement' => false]);
+        $signed = $this->platformSnapshot([
+            'entitlements' => [
+                ['key' => 'medisphere.module.pharmacy', 'name' => 'Pharmacy', 'enabled' => true, 'limit' => null],
+            ],
+        ]);
+        $installationUuid = $this->cache->state()->installation_identifier;
+        $this->cache->storeInstallationSnapshot($signed, $installationUuid.'.legacy-test-secret');
+
+        $service = new CentralLicenseService($this->cache);
+        $this->assertTrue($service->moduleEnabled('pharmacy'));
+        $this->assertSame(['pharmacy'], $service->configuredModules());
+
+        config(['entitlement_framework.strict_enforcement' => true]);
+        $this->assertFalse($service->moduleEnabled('pharmacy'));
+    }
+
+    public function test_explicit_legacy_module_disable_is_not_overridden_by_a_grant_key(): void
+    {
+        config(['entitlement_framework.strict_enforcement' => false]);
+        $signed = $this->platformSnapshot([
+            'entitlements' => [
+                ['key' => 'pharmacy', 'name' => 'Pharmacy', 'enabled' => false, 'limit' => null],
+                ['key' => 'medisphere.module.pharmacy', 'name' => 'Pharmacy', 'enabled' => true, 'limit' => null],
+            ],
+        ]);
+        $installationUuid = $this->cache->state()->installation_identifier;
+        $this->cache->storeInstallationSnapshot($signed, $installationUuid.'.legacy-test-secret');
+
+        $this->assertFalse((new CentralLicenseService($this->cache))->moduleEnabled('pharmacy'));
+    }
+
     public function test_product_catalog_has_stable_module_grants_and_plan_labels_are_not_runtime_keys(): void
     {
         $catalog = app(ProductEntitlementService::class)->catalog();

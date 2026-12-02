@@ -20,6 +20,29 @@
             <x-ui.card><p class="text-sm font-medium text-med-muted">Sales / Purchases</p><p class="mt-2 text-xl font-bold text-med-ink">&#8358;{{ number_format($summary['sales'], 2) }}</p><p class="mt-1 text-sm text-med-muted">Purchases: &#8358;{{ number_format($summary['purchases'], 2) }}</p></x-ui.card>
         </div>
 
+        @if($canManageFinance)
+            <x-ui.card title="Stock purchase payments" subtitle="Record supplier payments separately from stock received.">
+                @if($payingPurchaseId)
+                    <form wire:submit="recordPurchasePayment" class="mb-4 grid gap-3 md:grid-cols-3">
+                        <label><span class="mb-1 block text-sm font-medium text-med-ink">Amount paid</span><input type="number" step="0.01" min="0.01" class="mf-focus block w-full rounded-md border border-med-line px-3 py-2.5 text-sm" wire:model="purchasePaymentAmount">@error('purchasePaymentAmount')<p class="mt-1 text-sm text-med-danger">{{ $message }}</p>@enderror</label>
+                        <label><span class="mb-1 block text-sm font-medium text-med-ink">Payment date</span><input type="datetime-local" class="mf-focus block w-full rounded-md border border-med-line px-3 py-2.5 text-sm" wire:model="purchasePaymentDate">@error('purchasePaymentDate')<p class="mt-1 text-sm text-med-danger">{{ $message }}</p>@enderror</label>
+                        <div class="flex items-end gap-2"><button type="submit" class="inline-flex items-center rounded-md bg-med-primary px-3 py-2.5 text-sm font-semibold text-white">Record payment</button><button type="button" class="rounded-md border border-med-line px-3 py-2.5 text-sm" wire:click="$set('payingPurchaseId', null)">Cancel</button></div>
+                    </form>
+                @endif
+                <x-ui.table class="shadow-none">
+                    <thead class="bg-med-canvas text-left text-xs font-semibold uppercase text-med-muted"><tr><th class="px-4 py-3">Purchase</th><th class="px-4 py-3">Recorded</th><th class="px-4 py-3 text-right">Purchase value</th><th class="px-4 py-3 text-right">Paid</th><th class="px-4 py-3 text-right">Balance</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                    <tbody class="divide-y divide-med-line bg-white">
+                        @forelse($purchases as $purchase)
+                            @php($paid = (float) ($purchase->paid_amount ?? 0))
+                            <tr wire:key="stock-purchase-{{ $purchase->id }}"><td class="px-4 py-3">{{ $purchase->reference ?: '#'.$purchase->id }}</td><td class="px-4 py-3">{{ $purchase->created_at?->format('M d, Y') }}</td><td class="px-4 py-3 text-right">{{ number_format($purchase->total_amount, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format($paid, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format(max(0, (float) $purchase->total_amount - $paid), 2) }}</td><td class="px-4 py-3 text-right">@if($paid < (float) $purchase->total_amount)<button type="button" class="text-sm font-semibold text-med-info" wire:click="startPurchasePayment({{ $purchase->id }})">Record payment</button>@else<span class="text-sm text-med-muted">Paid</span>@endif</td></tr>
+                        @empty
+                            <tr><td colspan="6" class="px-4 py-6 text-center text-med-muted">No stock purchase records are available.</td></tr>
+                        @endforelse
+                    </tbody>
+                </x-ui.table>
+            </x-ui.card>
+        @endif
+
         <x-ui.card title="Filters">
             <div class="grid gap-4 xl:grid-cols-12">
                 <div class="xl:col-span-4"><x-ui.input label="Search" type="search" wire:model.live.debounce.400ms="search" placeholder="Medicine, generic, or company" /></div>

@@ -27,4 +27,9 @@ class StockTransaction extends Model
     public function payment() {
         return $this->belongsTo(Payment::class);
     }
+
+    public function purchasePayments()
+    {
+        return $this->hasMany(StockPurchasePayment::class);
+    }
 }

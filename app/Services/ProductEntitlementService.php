@@ -55,6 +55,12 @@ final class ProductEntitlementService
         $framework = $this->signedFramework($state);
         $decisionKey = $framework === null ? $module : $grantKey;
         $decision = $this->cache->entitlementDecision($decisionKey);
+        if ($framework === null && $decisionKey !== $grantKey
+            && ($decision['status'] ?? null) === 'absent'
+            && ($decision['source'] ?? null) === 'legacy') {
+            $decisionKey = $grantKey;
+            $decision = $this->cache->entitlementDecision($decisionKey);
+        }
 
         return $this->decision($module, $decisionKey, $decision, $state);
     }

@@ -6,6 +6,7 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\MedicineType;
 use App\Models\StockTransaction;
+use App\Models\StockPurchasePayment;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
@@ -27,6 +28,9 @@ class StockInventoryManager extends Component
     public string $to = '';
     public ?TemporaryUploadedFile $importFile = null;
     public array $importSummary = [];
+    public ?int $payingPurchaseId = null;
+    public string $purchasePaymentAmount = '';
+    public string $purchasePaymentDate = '';
 
     protected string $paginationTheme = 'tailwind';
 
@@ -41,6 +45,11 @@ class StockInventoryManager extends Component
 
         return view('components.pharmacy.stock-inventory-manager', [
             'stocks' => $stocks,
+            'purchases' => StockTransaction::query()
+                ->where('type', 'purchase')
+                ->withSum(['purchasePayments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
+                ->orderByDesc('created_at')->limit(50)->get(),
+            'canManageFinance' => auth()->user()?->hasAnyRole(['administrator', 'finance_officer']) ?? false,
             'summary' => [
                 'batches' => (clone $stockQuery)->count(),
                 'medicines' => (clone $this->medicineStockQuery())->count(),
@@ -54,6 +63,55 @@ class StockInventoryManager extends Component
                 'purchases' => (float) (clone $financeQuery)->where('type', 'purchase')->sum('total_amount'),
             ],
         ]);
+    }
+
+    public function startPurchasePayment(int $transactionId): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['administrator', 'finance_officer']), 403);
+        $transaction = StockTransaction::query()->where('type', 'purchase')
+            ->withSum(['purchasePayments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
+            ->findOrFail($transactionId);
+        $remaining = (float) $transaction->total_amount - (float) ($transaction->paid_amount ?? 0);
+        abort_if($remaining <= 0, 422, 'This stock purchase is already fully paid.');
+
+        $this->payingPurchaseId = $transaction->id;
+        $this->purchasePaymentAmount = number_format($remaining, 2, '.', '');
+        $this->purchasePaymentDate = now()->format('Y-m-d\TH:i');
+    }
+
+    public function recordPurchasePayment(): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['administrator', 'finance_officer']), 403);
+        $this->resetValidation('purchasePaymentAmount');
+        $data = $this->validate([
+            'payingPurchaseId' => ['required', 'integer', 'exists:stock_transactions,id'],
+            'purchasePaymentAmount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
+            'purchasePaymentDate' => ['required', 'date'],
+        ]);
+
+        DB::transaction(function () use ($data): void {
+            $transaction = StockTransaction::query()->where('type', 'purchase')
+                ->lockForUpdate()->findOrFail($data['payingPurchaseId']);
+            $paid = (float) $transaction->purchasePayments()->where('status', 'completed')->sum('amount');
+            if ((float) $data['purchasePaymentAmount'] > (float) $transaction->total_amount - $paid) {
+                $this->addError('purchasePaymentAmount', 'The payment cannot exceed the remaining purchase balance.');
+                return;
+            }
+            StockPurchasePayment::query()->create([
+                'stock_transaction_id' => $transaction->id,
+                'amount' => $data['purchasePaymentAmount'],
+                'payment_date' => $data['purchasePaymentDate'],
+                'status' => 'completed',
+                'created_by' => auth()->id(),
+            ]);
+        });
+
+        if ($this->getErrorBag()->has('purchasePaymentAmount')) {
+            return;
+        }
+        $this->reset(['payingPurchaseId', 'purchasePaymentAmount']);
+        $this->purchasePaymentDate = now()->format('Y-m-d\TH:i');
+        $this->dispatch('toast', message: 'Stock purchase payment recorded.', type: 'success');
     }
 
     public function updated($property): void

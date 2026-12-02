@@ -160,11 +160,44 @@ Artisan::command('operational-sync:deliver', function () {
     $this->info('Operational sync delivery: '.$result);
 })->purpose('Deliver the next operational health event');
 
+Artisan::command('operational-sync:business-publish', function () {
+    if (! config('operational_sync.connector_enabled')) {
+        $this->error('Operational sync connector is disabled.');
+
+        return 1;
+    }
+    $count = app(\App\Services\OperationalSyncConnector::class)->publishBusinessData();
+    $this->info("Queued {$count} changed Pharmacy business records.");
+})->purpose('Queue changed Pharmacy financial and expiry data for the Platform');
+
+Artisan::command('operational-sync:business-deliver', function () {
+    if (! config('operational_sync.connector_enabled')) {
+        $this->error('Operational sync connector is disabled.');
+
+        return 1;
+    }
+    $result = app(\App\Services\OperationalSyncConnector::class)->deliverBusiness();
+    if (in_array($result, ['failed', 'blocked', 'lease_lost'], true)) {
+        $this->error('Business sync requires administrator attention: '.$result);
+
+        return 1;
+    }
+    $this->info('Business sync delivery: '.$result);
+})->purpose('Deliver the next Pharmacy business event');
+
 Schedule::command('operational-sync:heartbeat')->everyFiveMinutes()->withoutOverlapping(2)
     ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));
 Schedule::command('operational-sync:deliver')->everyMinute()->withoutOverlapping(2)
     ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));
+Schedule::command('operational-sync:business-publish')->everyFiveMinutes()->withoutOverlapping(3)
+    ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));
+Schedule::command('operational-sync:business-deliver')->everyMinute()->withoutOverlapping(2)
+    ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('operational_sync_outbox')
     ->where('status', 'acknowledged')->where('acknowledged_at', '<=', now()->subDays(30))->delete())
     ->name('purge-acknowledged-operational-sync-events')->daily()->withoutOverlapping()
+    ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));
+Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('business_sync_outbox')
+    ->where('status', 'acknowledged')->where('acknowledged_at', '<=', now()->subDays(30))->delete())
+    ->name('purge-acknowledged-business-sync-events')->daily()->withoutOverlapping()
     ->when(fn (): bool => (bool) config('operational_sync.connector_enabled'));

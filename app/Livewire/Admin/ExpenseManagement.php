@@ -5,7 +5,9 @@ namespace App\Livewire\Admin;
 use App\Models\Department;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\ExpensePayment;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -38,6 +40,9 @@ class ExpenseManagement extends Component
     public string $amount = '';
     public string $expenseDate = '';
     public string $description = '';
+    public ?int $payingExpenseId = null;
+    public string $paymentAmount = '';
+    public string $paymentDate = '';
 
     private array $sortableFields = [
         'department' => 'departments.name',
@@ -52,6 +57,7 @@ class ExpenseManagement extends Component
     public function mount(): void
     {
         $this->expenseDate = now()->format('Y-m-d');
+        $this->paymentDate = now()->format('Y-m-d\TH:i');
     }
 
     public function updatingSearch(): void
@@ -138,7 +144,13 @@ class ExpenseManagement extends Component
         ];
 
         if ($this->editingExpenseId) {
-            Expense::findOrFail($this->editingExpenseId)->update($payload);
+            $expense = Expense::withSum(['payments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
+                ->findOrFail($this->editingExpenseId);
+            if ((float) $payload['amount'] < (float) ($expense->paid_amount ?? 0)) {
+                $this->addError('amount', 'The expense amount cannot be lower than payments already recorded.');
+                return;
+            }
+            $expense->update($payload);
             $message = 'Expense updated successfully.';
         } else {
             Expense::create(array_merge($payload, [
@@ -146,16 +158,70 @@ class ExpenseManagement extends Component
             ]));
             $message = 'Expense recorded successfully.';
         }
-
         $this->resetForm();
         $this->dispatch('toast', message: $message, type: 'success');
+    }
+
+    public function startPayment(int $expenseId): void
+    {
+        abort_unless($this->canManageFinance(), 403);
+        $expense = Expense::withSum(['payments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
+            ->findOrFail($expenseId);
+        $remaining = (float) $expense->amount - (float) ($expense->paid_amount ?? 0);
+        abort_if($remaining <= 0, 422, 'This expense is already fully paid.');
+
+        $this->payingExpenseId = $expense->id;
+        $this->paymentAmount = number_format($remaining, 2, '.', '');
+        $this->paymentDate = now()->format('Y-m-d\TH:i');
+    }
+
+    public function recordPayment(): void
+    {
+        abort_unless($this->canManageFinance(), 403);
+        $this->resetValidation('paymentAmount');
+        $data = $this->validate([
+            'payingExpenseId' => ['required', 'integer', 'exists:expenses,id'],
+            'paymentAmount' => ['required', 'numeric', 'gt:0'],
+            'paymentDate' => ['required', 'date'],
+        ]);
+
+        DB::transaction(function () use ($data): void {
+            $expense = Expense::query()->lockForUpdate()->findOrFail($data['payingExpenseId']);
+            $paid = (float) $expense->payments()->where('status', 'completed')->sum('amount');
+            if ((float) $data['paymentAmount'] > (float) $expense->amount - $paid) {
+                $this->addError('paymentAmount', 'The payment cannot exceed the remaining balance.');
+                return;
+            }
+            ExpensePayment::query()->create([
+                'expense_id' => $expense->id,
+                'amount' => $data['paymentAmount'],
+                'payment_date' => $data['paymentDate'],
+                'status' => 'completed',
+                'created_by' => auth()->id(),
+            ]);
+        });
+
+        if ($this->getErrorBag()->has('paymentAmount')) {
+            return;
+        }
+        $this->reset(['payingExpenseId', 'paymentAmount']);
+        $this->paymentDate = now()->format('Y-m-d\TH:i');
+        $this->dispatch('toast', message: 'Expense payment recorded.', type: 'success');
     }
 
     public function delete(int $expenseId): void
     {
         abort_unless($this->canManageFinance(), 403);
 
-        Expense::findOrFail($expenseId)->delete();
+        $expense = Expense::withSum(['payments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
+            ->findOrFail($expenseId);
+        if ((float) ($expense->paid_amount ?? 0) > 0) {
+            $this->addError('delete', 'An expense with recorded payments cannot be deleted.');
+
+            return;
+        }
+        $this->resetValidation('delete');
+        $expense->delete();
 
         if ($this->editingExpenseId === $expenseId) {
             $this->resetForm();
@@ -180,6 +246,8 @@ class ExpenseManagement extends Component
             'amount',
             'expenseDate',
             'description',
+            'payingExpenseId',
+            'paymentAmount',
         ]);
 
         $this->expenseDate = now()->format('Y-m-d');
@@ -191,6 +259,7 @@ class ExpenseManagement extends Component
         $query = Expense::query()
             ->select('expenses.*')
             ->with(['category', 'department', 'createdBy'])
+            ->withSum(['payments as paid_amount' => fn ($query) => $query->where('status', 'completed')], 'amount')
             ->leftJoin('expense_categories', 'expenses.expense_category_id', '=', 'expense_categories.id')
             ->leftJoin('departments', 'expenses.department_id', '=', 'departments.id')
             ->leftJoin('users', 'expenses.created_by', '=', 'users.id');

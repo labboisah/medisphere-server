@@ -15,6 +15,7 @@
                     <x-ui.input label="Quantity" name="quantity_received" type="number" min="1" value="{{ old('quantity_received') }}" required />
                     <x-ui.input label="Purchase Price" name="purchase_price" type="number" step="0.01" min="0" value="{{ old('purchase_price') }}" required />
                     <x-ui.input label="Selling Price" name="selling_price" type="number" step="0.01" min="0" value="{{ old('selling_price') }}" required />
+                    <x-ui.input label="Supplier Invoice / Reference" name="reference_number" value="{{ old('reference_number') }}" />
                     <x-ui.input label="Manufacture Date" name="manufacture_date" type="date" value="{{ old('manufacture_date') }}" />
                     <x-ui.input label="Expiry Date" name="expiry_date" type="date" value="{{ old('expiry_date') }}" />
                 </div>

@@ -13,6 +13,8 @@ final class OperationalSyncConnector
         private readonly OperationalSyncLicenseProof $license,
         private readonly OperationalHealthOutbox $outbox,
         private readonly OperationalHealthDelivery $delivery,
+        private readonly PharmacyBusinessSyncPublisher $businessPublisher,
+        private readonly BusinessSyncDelivery $businessDelivery,
     ) {}
 
     public function heartbeat(): void
@@ -27,6 +29,23 @@ final class OperationalSyncConnector
 
         return $this->delivery->deliverNext(
             $connection->platform_api_url.'/operational-sync/events',
+            Crypt::decryptString($connection->encrypted_credential),
+        );
+    }
+
+    public function publishBusinessData(): int
+    {
+        $this->connection();
+
+        return $this->businessPublisher->publishChanged();
+    }
+
+    public function deliverBusiness(): string
+    {
+        $connection = $this->connection();
+
+        return $this->businessDelivery->deliverNext(
+            $connection->platform_api_url.'/operational-sync/business-events',
             Crypt::decryptString($connection->encrypted_credential),
         );
     }
