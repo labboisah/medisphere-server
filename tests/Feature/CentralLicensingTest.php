@@ -493,8 +493,12 @@ class CentralLicensingTest extends TestCase
         $catalog = app(ProductEntitlementService::class)->catalog();
         $this->assertSame('MEDISPHERE', $catalog['product_code']);
         $this->assertSame(1, $catalog['schema_version']);
-        $pharmacyPlan = collect($catalog['plans'])->firstWhere('key', 'pharmacy');
-        $this->assertSame('capability', $pharmacyPlan['grants']['medisphere.module.pharmacy']['type']);
+        $this->assertSame([], $catalog['plans']);
+        $this->assertContains('medisphere.limit.max_facilities', collect($catalog['packages'])
+            ->flatMap(fn (array $package) => $package['modules'])
+            ->flatMap(fn (array $module) => $module['capabilities'])
+            ->pluck('key')
+            ->all());
         $catalogKeys = collect($catalog['packages'])
             ->flatMap(fn (array $package) => $package['modules'])
             ->flatMap(fn (array $module) => $module['capabilities'])

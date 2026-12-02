@@ -3,7 +3,7 @@
 return [
     'schema_version' => 1,
     'product_code' => 'MEDISPHERE',
-    'catalog_revision' => 1,
+    'catalog_revision' => 2,
     'strict_enforcement' => (bool) env('MEDISPHERE_ENTITLEMENT_STRICT_ENFORCEMENT', false),
     'module_groups' => [
         'core' => ['core', 'access_control'],
@@ -39,6 +39,23 @@ return [
         'maintenance' => 'medisphere.module.maintenance',
         'medical_director' => 'medisphere.module.medical_director',
         'branch_management' => 'medisphere.module.branch_management',
+    ],
+    'limit_capabilities' => [
+        'medisphere.limit.max_facilities' => [
+            'unit' => 'facilities',
+            'scope' => 'organization',
+            'description' => 'Maximum facilities managed by the organization.',
+        ],
+        'medisphere.limit.max_server_installations' => [
+            'unit' => 'installations',
+            'scope' => 'organization',
+            'description' => 'Maximum MediSphere Server installations for the organization.',
+        ],
+        'medisphere.limit.max_client_app_devices' => [
+            'unit' => 'devices',
+            'scope' => 'organization',
+            'description' => 'Maximum MediSphere client application devices for the organization.',
+        ],
     ],
     'permission_module_mappings' => [
         'administration' => [

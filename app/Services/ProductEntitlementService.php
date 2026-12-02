@@ -168,7 +168,7 @@ final class ProductEntitlementService
     /**
      * Export the product-owned grant contract in the shared catalog wire shape.
      *
-     * @return array{schema_version: int, product_code: string, catalog_revision: int, packages: list<array{key: string, modules: list<array{key: string, capabilities: list<array{key: string, type: string, description: string}>}>}>, plans: list<array{key: string, grants: array<string, array{type: string, enabled: bool}>}>}
+     * @return array<string, mixed>
      */
     public function catalog(): array
     {
@@ -205,19 +205,31 @@ final class ProductEntitlementService
             ];
         }
 
-        $plans = [];
-        foreach ((array) config('medisphere_modules.plans', []) as $planKey => $plan) {
-            $modules = (array) ($plan['modules'] ?? []);
-            if (in_array('*', $modules, true)) {
-                $modules = $configuredModules;
+        $limitCapabilities = [];
+        foreach ((array) config('entitlement_framework.limit_capabilities', []) as $key => $definition) {
+            if (! is_string($key)
+                || ! is_array($definition)
+                || ! is_string($definition['unit'] ?? null)
+                || ! is_string($definition['scope'] ?? null)
+                || ! is_string($definition['description'] ?? null)) {
+                throw new \LogicException('MediSphere entitlement limit definitions must include a key, unit, scope, and description.');
             }
-            $grants = [];
-            foreach ($modules as $module) {
-                if (isset($definitions[$module])) {
-                    $grants[$definitions[$module]] = ['type' => 'capability', 'enabled' => true];
-                }
-            }
-            $plans[] = ['key' => $planKey, 'grants' => $grants];
+            $limitCapabilities[] = [
+                'key' => $key,
+                'type' => 'limit',
+                'unit' => $definition['unit'],
+                'scope' => $definition['scope'],
+                'description' => $definition['description'],
+            ];
+        }
+        if ($limitCapabilities !== []) {
+            $packages[] = [
+                'key' => 'subscription_limits',
+                'modules' => [[
+                    'key' => 'subscription_limits',
+                    'capabilities' => $limitCapabilities,
+                ]],
+            ];
         }
 
         return [
@@ -225,7 +237,7 @@ final class ProductEntitlementService
             'product_code' => (string) config('entitlement_framework.product_code', 'MEDISPHERE'),
             'catalog_revision' => (int) config('entitlement_framework.catalog_revision', 1),
             'packages' => $packages,
-            'plans' => $plans,
+            'plans' => [],
         ];
     }
 
