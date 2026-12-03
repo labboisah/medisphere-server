@@ -33,8 +33,11 @@
                     <thead class="bg-med-canvas text-left text-xs font-semibold uppercase text-med-muted"><tr><th class="px-4 py-3">Purchase</th><th class="px-4 py-3">Recorded</th><th class="px-4 py-3 text-right">Purchase value</th><th class="px-4 py-3 text-right">Paid</th><th class="px-4 py-3 text-right">Balance</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
                     <tbody class="divide-y divide-med-line bg-white">
                         @forelse($purchases as $purchase)
-                            @php($paid = (float) ($purchase->paid_amount ?? 0))
-                            <tr wire:key="stock-purchase-{{ $purchase->id }}"><td class="px-4 py-3">{{ $purchase->reference ?: '#'.$purchase->id }}</td><td class="px-4 py-3">{{ $purchase->created_at?->format('M d, Y') }}</td><td class="px-4 py-3 text-right">{{ number_format($purchase->total_amount, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format($paid, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format(max(0, (float) $purchase->total_amount - $paid), 2) }}</td><td class="px-4 py-3 text-right">@if($paid < (float) $purchase->total_amount)<button type="button" class="text-sm font-semibold text-med-info" wire:click="startPurchasePayment({{ $purchase->id }})">Record payment</button>@else<span class="text-sm text-med-muted">Paid</span>@endif</td></tr>
+                            @php
+                                $paid = (float) ($purchase->paid_amount ?? 0);
+                                $total = (float) $purchase->total_amount;
+                            @endphp
+                            <tr wire:key="stock-purchase-{{ $purchase->id }}"><td class="px-4 py-3">{{ $purchase->reference ?: '#'.$purchase->id }}</td><td class="px-4 py-3">{{ $purchase->created_at?->format('M d, Y') }}</td><td class="px-4 py-3 text-right">{{ number_format($total, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format($paid, 2) }}</td><td class="px-4 py-3 text-right">{{ number_format(max(0, $total - $paid), 2) }}</td><td class="px-4 py-3 text-right">@if($paid < $total)<button type="button" class="text-sm font-semibold text-med-info" wire:click="startPurchasePayment({{ $purchase->id }})">Record payment</button>@else<span class="text-sm text-med-muted">Paid</span>@endif</td></tr>
                         @empty
                             <tr><td colspan="6" class="px-4 py-6 text-center text-med-muted">No stock purchase records are available.</td></tr>
                         @endforelse
