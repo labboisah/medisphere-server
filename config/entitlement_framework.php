@@ -3,7 +3,7 @@
 return [
     'schema_version' => 1,
     'product_code' => 'MEDISPHERE',
-    'catalog_revision' => 2,
+    'catalog_revision' => 4,
     'strict_enforcement' => (bool) env('MEDISPHERE_ENTITLEMENT_STRICT_ENFORCEMENT', false),
     'module_groups' => [
         'core' => ['core', 'access_control'],
@@ -41,6 +41,11 @@ return [
         'branch_management' => 'medisphere.module.branch_management',
     ],
     'limit_capabilities' => [
+        'medisphere.limit.max_users' => [
+            'unit' => 'users',
+            'scope' => 'organization',
+            'description' => 'Maximum active user accounts for the organization.',
+        ],
         'medisphere.limit.max_facilities' => [
             'unit' => 'facilities',
             'scope' => 'organization',
@@ -55,6 +60,54 @@ return [
             'unit' => 'devices',
             'scope' => 'organization',
             'description' => 'Maximum MediSphere client application devices for the organization.',
+        ],
+        'medisphere.limit.monthly_patient_registrations' => [
+            'unit' => 'registrations',
+            'scope' => 'organization',
+            'description' => 'Maximum regular patient registrations per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_walk_in_patient_registrations' => [
+            'unit' => 'registrations',
+            'scope' => 'organization',
+            'description' => 'Maximum walk-in patient registrations per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_dispense_transactions' => [
+            'unit' => 'transactions',
+            'scope' => 'organization',
+            'description' => 'Maximum pharmacy dispense transactions per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_bills' => [
+            'unit' => 'bills',
+            'scope' => 'organization',
+            'description' => 'Maximum non-cancelled bills issued per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_completed_payments' => [
+            'unit' => 'payments',
+            'scope' => 'organization',
+            'description' => 'Maximum completed payments per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_investigation_requests' => [
+            'unit' => 'requests',
+            'scope' => 'organization',
+            'description' => 'Maximum investigation requests per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_patient_visits' => [
+            'unit' => 'visits',
+            'scope' => 'organization',
+            'description' => 'Maximum patient visits per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
+        ],
+        'medisphere.limit.monthly_admissions' => [
+            'unit' => 'admissions',
+            'scope' => 'organization',
+            'description' => 'Maximum patient admissions created through MediSphere admission workflows per calendar month.',
+            'period' => ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos'],
         ],
     ],
     'permission_module_mappings' => [

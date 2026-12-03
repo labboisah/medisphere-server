@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\EntitlementLimitProvider;
+use App\Services\ProductEntitlementService;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Routing\Route;
 use App\Observers\AuditModelObserver;
@@ -20,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(EntitlementLimitProvider::class, ProductEntitlementService::class);
     }
 
     /**

@@ -28,7 +28,7 @@ class InstallationAdministrator
     {
         abort_unless(auth()->user()?->is_installation_admin, 403);
 
-        return DB::transaction(function () use ($input) {
+        return app(UserAccountLimit::class)->withSeatLock(fn (): array => DB::transaction(function () use ($input) {
             $settings = SystemSetting::lockForUpdate()->find(1);
             if (! $settings) {
                 throw ValidationException::withMessages(['adminEmail' => 'Save system branding before registering the administrator.']);
@@ -45,6 +45,9 @@ class InstallationAdministrator
             ])->validate();
             $role = Role::where('name', 'administrator')->firstOrFail();
             $created = ! $user;
+            if ($created) {
+                app(UserAccountLimit::class)->assertCanAddActiveUser();
+            }
             $user ??= new User;
             $before = $created ? null : $user->only(['name', 'email']);
             $user->name = trim($data['adminName']);
@@ -65,6 +68,6 @@ class InstallationAdministrator
                 'meta' => ['source' => 'registration_form', 'password_changed' => $passwordChanged], 'ip' => request()->ip(), 'user_agent' => request()->userAgent()]);
 
             return ['email' => $user->email, 'name' => $user->name, 'created' => $created];
-        }, 3);
+        }, 3));
     }
 }

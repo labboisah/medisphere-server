@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Traits\Syncable;
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PatientVisit extends Model
 {
-    use SoftDeletes, Syncable;
+    use SoftDeletes, Syncable, EnforcesMonthlyUsageLimit;
 
     protected $fillable = [
         'specialist_origin',
@@ -24,6 +25,11 @@ class PatientVisit extends Model
     protected $casts = [
         'visit_date' => 'datetime',
     ];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return 'medisphere.limit.monthly_patient_visits';
+    }
 
     /**
      * Get the patient this visit belongs to

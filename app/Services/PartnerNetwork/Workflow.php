@@ -83,7 +83,7 @@ class Workflow
         $this->access->enabled();
         $d = Validator::make($input, ['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email'], 'password' => ['required', 'string', 'max:200']])->validate();
 
-        return DB::transaction(function () use ($token, $d) {
+        return app(\App\Services\UserAccountLimit::class)->withSeatLock(fn (): User => DB::transaction(function () use ($token, $d) {
             $i = PartnerInvitation::where('token_hash', hash('sha256', $token))->lockForUpdate()->firstOrFail();
             $this->check($i->status === 'pending' && $i->expires_at->gt(now()) && hash_equals($i->email, strtolower($d['email'])), 'Invitation unavailable or account does not match.');
             $p = Partnership::findOrFail($i->partnership_id);
@@ -93,6 +93,7 @@ class Workflow
                 $this->check(Hash::check($d['password'], $u->password), 'Use the existing account password.');
             } else {
                 $this->check(mb_strlen($d['password']) >= 12, 'New accounts need a password of at least 12 characters.');
+                app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
                 $u = new User(['name' => $d['name'], 'email' => $i->email, 'password' => $d['password']]);
                 $u->is_partner_only = true;
             }
@@ -103,7 +104,7 @@ class Workflow
             $this->audit('invitation_accepted', $p, $u->id);
 
             return $u;
-        });
+        }));
     }
 
     public function submit(int $id, array $input): void

@@ -95,6 +95,14 @@ class SyncController extends Controller
                 'count' => count($results),
                 'results' => $results,
             ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            Log::warning('Batch sync validation failed', ['errors' => $e->errors()]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Exception $e) {
             Log::error('Batch sync failed', ['error' => $e->getMessage()]);
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\EntitlementLimitProvider;
 use App\Models\Module;
 use App\Models\Permission;
 use Illuminate\Support\Carbon;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use KernelBridge\LicensingClient\Models\LicenseState;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
 
-final class ProductEntitlementService
+final class ProductEntitlementService implements EntitlementLimitProvider
 {
     public function __construct(private readonly LicenseCacheService $cache) {}
 
@@ -214,13 +215,17 @@ final class ProductEntitlementService
                 || ! is_string($definition['description'] ?? null)) {
                 throw new \LogicException('MediSphere entitlement limit definitions must include a key, unit, scope, and description.');
             }
-            $limitCapabilities[] = [
+            $capability = [
                 'key' => $key,
                 'type' => 'limit',
                 'unit' => $definition['unit'],
                 'scope' => $definition['scope'],
                 'description' => $definition['description'],
             ];
+            if (isset($definition['period'])) {
+                $capability['period'] = $definition['period'];
+            }
+            $limitCapabilities[] = $capability;
         }
         if ($limitCapabilities !== []) {
             $packages[] = [

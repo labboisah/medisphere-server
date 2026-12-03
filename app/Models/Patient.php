@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Traits\Syncable;
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
 {
-    use SoftDeletes, Syncable;
+    use SoftDeletes, Syncable, EnforcesMonthlyUsageLimit;
 
     protected $guarded = [];
 
@@ -16,6 +17,13 @@ class Patient extends Model
         'registration_date' => 'datetime',
         'is_walkIn' => 'boolean',
     ];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return $this->is_walkIn
+            ? 'medisphere.limit.monthly_walk_in_patient_registrations'
+            : 'medisphere.limit.monthly_patient_registrations';
+    }
 
     /**
      * Get the demographic information for this patient

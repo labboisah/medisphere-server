@@ -95,7 +95,7 @@ class DepartmentUsers extends Component
             'selectedRoleIds' => ['required', 'array', 'min:1'],
             'selectedRoleIds.*' => ['integer', 'distinct', Rule::in($roles->pluck('id')->all())],
         ]);
-        DB::transaction(function () use ($user, $validated, $roles) {
+        $persist = function () use ($user, $validated, $roles): void {
             $before = $user->exists ? ['name' => $user->name, 'email' => $user->email, 'roles' => $user->roles()->pluck('name')->all()] : null;
             $user->fill(['name' => $validated['name'], 'email' => $validated['email'], 'department_id' => auth()->user()->department_id]);
             if ($validated['password'] !== '') $user->password = $validated['password'];
@@ -117,7 +117,12 @@ class DepartmentUsers extends Component
                 'after' => ['name' => $user->name, 'email' => $user->email, 'roles' => $selectedNames->values()->all(), 'department_id' => $user->department_id, 'password_changed' => $validated['password'] !== ''],
                 'ip' => request()->ip(), 'user_agent' => request()->userAgent(),
             ]);
-        });
+        };
+        if ($user->exists) {
+            DB::transaction($persist);
+        } else {
+            app(\App\Services\UserAccountLimit::class)->withActiveUserAddition($persist);
+        }
         $this->resetEditor();
         $this->feedback = 'Department user saved.';
     }

@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Traits\Syncable;
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 class Bill extends Model
 {
-    use SoftDeletes, Syncable;
+    use SoftDeletes, Syncable, EnforcesMonthlyUsageLimit;
 
     protected $guarded = [];
 
@@ -20,6 +21,13 @@ class Bill extends Model
         'issued_date' => 'datetime',
         'due_date' => 'datetime',
     ];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return in_array($this->status, ['cancelled', 'canceled'], true)
+            ? null
+            : 'medisphere.limit.monthly_bills';
+    }
 
     /**
      * Get the patient associated with the bill

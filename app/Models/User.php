@@ -51,9 +51,31 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'active' => 'boolean',
             'is_installation_admin' => 'boolean',
             'password' => 'hashed',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            if ($user->getAttribute('active') ?? true) {
+                app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
+            }
+        });
+
+        static::restoring(function (User $user): void {
+            if ($user->getAttribute('active') ?? true) {
+                app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
+            }
+        });
+
+        static::updating(function (User $user): void {
+            if ($user->isDirty('active') && $user->active) {
+                app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
+            }
+        });
     }
 
     public function pendingServiceRequests() {

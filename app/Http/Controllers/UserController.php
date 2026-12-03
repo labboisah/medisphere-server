@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use App\Services\UserAccountLimit;
 
 class UserController extends Controller
 {
@@ -30,13 +31,13 @@ class UserController extends Controller
             'staff_type' => 'nullable|in:radiologist,radiographer,staff',
         ]);
 
-        User::create([
+        app(UserAccountLimit::class)->withActiveUserAddition(fn () => User::create([
             'name'     => $request->name,
             'email'    => $request->email,
             'password' => Hash::make($request->password),
             'role'     => $request->role,
             'staff_type' => $request->role === 'staff' ? ($request->staff_type ?? 'staff') : null,
-        ]);
+        ]));
 
         return redirect()
             ->route('admin.users.index')

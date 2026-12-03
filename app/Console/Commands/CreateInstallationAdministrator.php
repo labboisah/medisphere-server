@@ -50,7 +50,7 @@ class CreateInstallationAdministrator extends Command
             return self::FAILURE;
         }
 
-        $result = DB::transaction(function () use ($name, $email, $password): string {
+        $result = app(\App\Services\UserAccountLimit::class)->withSeatLock(fn (): string => DB::transaction(function () use ($name, $email, $password): string {
             if (User::withTrashed()->where('is_installation_admin', true)->lockForUpdate()->exists()) {
                 return 'administrator_exists';
             }
@@ -64,6 +64,7 @@ class CreateInstallationAdministrator extends Command
                 ['display_name' => 'Administrator'],
             ));
 
+            app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
             $admin = new User;
             $admin->forceFill([
                 'name' => $name,
@@ -75,7 +76,7 @@ class CreateInstallationAdministrator extends Command
             $admin->assignRole($role);
 
             return 'created';
-        });
+        }));
 
         if ($result === 'administrator_exists') {
             $this->error('An installation administrator already exists. This command will not replace or reset that account.');

@@ -3,13 +3,19 @@
 namespace App\Models;
 
 use App\Models\Traits\Syncable;
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class InvestigationRequest extends Model
 {
-    use SoftDeletes, Syncable;
+    use SoftDeletes, Syncable, EnforcesMonthlyUsageLimit;
     protected $guarded = [];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return 'medisphere.limit.monthly_investigation_requests';
+    }
 
     protected $casts = [
         'requested_at' => 'datetime',

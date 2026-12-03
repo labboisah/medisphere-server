@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Traits\Syncable;
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Payment extends Model
 {
-    use SoftDeletes, Syncable;
+    use SoftDeletes, Syncable, EnforcesMonthlyUsageLimit;
 
     protected $fillable = [
         'specialist_token',
@@ -28,7 +29,32 @@ class Payment extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'payment_date' => 'datetime',
+        'completed_at' => 'datetime',
     ];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return $this->status === 'completed'
+            ? 'medisphere.limit.monthly_completed_payments'
+            : null;
+    }
+
+    protected function prepareMonthlyQuotaInsert(): void
+    {
+        if ($this->status === 'completed') {
+            $this->completed_at ??= now();
+        }
+    }
+
+    protected function shouldCheckMonthlyQuotaOnUpdate(): bool
+    {
+        return $this->isDirty('status') && $this->status === 'completed';
+    }
+
+    protected function prepareMonthlyQuotaUpdate(): void
+    {
+        $this->completed_at = now();
+    }
 
     /**
      * Get the bill associated with the payment

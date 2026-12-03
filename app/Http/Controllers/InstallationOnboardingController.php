@@ -52,12 +52,13 @@ class InstallationOnboardingController extends Controller
         $data = $request->validate($rules);
         $logo = $request->file('logo')?->store('branding', 'local');
         try {
-            $admin = DB::transaction(function () use ($request, $onboarding, $cache, $data, $logo): User {
+            $persist = fn (): User => DB::transaction(function () use ($request, $onboarding, $cache, $data, $logo): User {
                 $state = DB::table('installation_onboarding')->where('id', 1)->lockForUpdate()->first();
                 abort_if(! $state || $state->completed_at, 409, 'Installation setup is already complete.');
                 $onboarding->authorize($request);
                 $admin = $request->user();
                 if (! $onboarding->hasAdministrator()) {
+                    app(\App\Services\UserAccountLimit::class)->assertCanAddActiveUser();
                     $admin = new User(['name' => $data['admin_name'], 'email' => strtolower($data['admin_email']), 'password' => $data['password']]);
                     $admin->is_installation_admin = true;
                     $admin->saveQuietly();
@@ -79,6 +80,9 @@ class InstallationOnboardingController extends Controller
 
                 return $admin;
             });
+            $admin = $newAdministrator
+                ? app(\App\Services\UserAccountLimit::class)->withSeatLock($persist)
+                : $persist();
         } catch (\Throwable $exception) {
             if ($logo) {
                 Storage::disk('local')->delete($logo);

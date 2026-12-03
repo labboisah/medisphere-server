@@ -91,9 +91,23 @@ class CentralLicensingTest extends TestCase
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
+            $table->boolean('active')->default(true);
             $table->boolean('is_installation_admin')->default(false);
             $table->rememberToken();
             $table->softDeletes();
+            $table->timestamps();
+        });
+        Schema::create('audit_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('actor_id')->nullable();
+            $table->string('action');
+            $table->string('model_type')->nullable();
+            $table->unsignedBigInteger('model_id')->nullable();
+            $table->text('before')->nullable();
+            $table->text('after')->nullable();
+            $table->text('meta')->nullable();
+            $table->string('ip')->nullable();
+            $table->text('user_agent')->nullable();
             $table->timestamps();
         });
         (require database_path('migrations/2026_10_01_000001_create_installation_onboarding.php'))->up();
@@ -493,7 +507,13 @@ class CentralLicensingTest extends TestCase
         $catalog = app(ProductEntitlementService::class)->catalog();
         $this->assertSame('MEDISPHERE', $catalog['product_code']);
         $this->assertSame(1, $catalog['schema_version']);
+        $this->assertSame(4, $catalog['catalog_revision']);
         $this->assertSame([], $catalog['plans']);
+        $this->assertContains('medisphere.limit.max_users', collect($catalog['packages'])
+            ->flatMap(fn (array $package) => $package['modules'])
+            ->flatMap(fn (array $module) => $module['capabilities'])
+            ->pluck('key')
+            ->all());
         $this->assertContains('medisphere.limit.max_facilities', collect($catalog['packages'])
             ->flatMap(fn (array $package) => $package['modules'])
             ->flatMap(fn (array $module) => $module['capabilities'])
@@ -507,6 +527,62 @@ class CentralLicensingTest extends TestCase
         $this->assertCount(count(array_unique($catalogKeys)), $catalogKeys);
         $this->assertContains('medisphere.module.pharmacy', $catalogKeys);
         $this->assertContains('medisphere.module.branch_management', $catalogKeys);
+        $this->assertContains('medisphere.limit.monthly_admissions', $catalogKeys);
+    }
+
+    public function test_active_user_limit_blocks_new_accounts_at_the_plan_cap(): void
+    {
+        $this->activateWithLegacyUserLimit(1);
+        User::create(['name' => 'First User', 'email' => 'first@example.test', 'password' => 'password']);
+
+        try {
+            app(\App\Services\UserAccountLimit::class)->withActiveUserAddition(
+                fn () => User::create(['name' => 'Second User', 'email' => 'second@example.test', 'password' => 'password']),
+            );
+            $this->fail('A user should not be added after the active-user limit is reached.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('user_limit', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_inactive_accounts_do_not_consume_user_limit_and_reactivation_is_checked(): void
+    {
+        $this->activateWithLegacyUserLimit(1);
+        $inactive = User::create(['name' => 'Inactive User', 'email' => 'inactive@example.test', 'password' => 'password']);
+        $inactive->forceFill(['active' => false])->save();
+
+        $active = app(\App\Services\UserAccountLimit::class)->withActiveUserAddition(
+            fn () => User::create(['name' => 'Active User', 'email' => 'active@example.test', 'password' => 'password']),
+        );
+        $this->assertTrue($active->fresh()->active);
+
+        try {
+            $inactive->forceFill(['active' => true])->save();
+            $this->fail('An account should not be reactivated after the active-user limit is reached.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('user_limit', $exception->errors());
+        }
+
+        $this->assertFalse($inactive->fresh()->active);
+    }
+
+    public function test_restoring_a_soft_deleted_active_account_respects_the_user_limit(): void
+    {
+        $deleted = User::create(['name' => 'Deleted User', 'email' => 'deleted@example.test', 'password' => 'password']);
+        $deleted->delete();
+        $this->activateWithLegacyUserLimit(1);
+        User::create(['name' => 'Active User', 'email' => 'active@example.test', 'password' => 'password']);
+
+        try {
+            $deleted->restore();
+            $this->fail('A soft-deleted account should not be restored after the active-user limit is reached.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('user_limit', $exception->errors());
+        }
+
+        $this->assertTrue($deleted->fresh()->trashed());
     }
 
     public function test_expired_or_copied_cache_cannot_unlock_modules(): void
@@ -1157,7 +1233,7 @@ class CentralLicensingTest extends TestCase
     }
 
     /**
-     * @param  array<string, array{type: string, enabled: bool}>  $grants
+     * @param  array<string, array<string, mixed>>  $grants
      * @param  list<string>  $legacyModules
      */
     private function activateWithFramework(array $grants, array $legacyModules): void
@@ -1205,5 +1281,24 @@ class CentralLicensingTest extends TestCase
             'algorithm' => 'ed25519',
             'key_id' => 'medisphere-framework-test',
         ], $installationUuid.'.framework-test-secret');
+    }
+
+    private function activateWithLegacyUserLimit(int $limit): void
+    {
+        $this->cache->storeVerified('legacy-user-limit-test', [
+            'license_uuid' => 'license-user-limit-test',
+            'subscription_uuid' => 'subscription-user-limit-test',
+            'status' => 'active',
+            'expires_at' => now()->addYear()->toISOString(),
+        ], [
+            'status' => 'active',
+            'ends_at' => now()->addYear()->toISOString(),
+        ], [
+            'entitlements' => [[
+                'key' => 'medisphere.limit.max_users',
+                'enabled' => true,
+                'limit' => $limit,
+            ]],
+        ]);
     }
 }

@@ -39,7 +39,7 @@ class EntitlementCatalogPublishCommandTest extends TestCase
         Http::fake([
             '*platform/entitlement-catalogs' => Http::response(['success' => true, 'data' => [
                 'product_code' => 'MEDISPHERE',
-                'catalog_revision' => 2,
+                'catalog_revision' => 4,
                 'idempotent' => false,
             ]]),
         ]);
@@ -53,11 +53,19 @@ class EntitlementCatalogPublishCommandTest extends TestCase
                 ->flatMap(fn (array $module) => $module['capabilities'])
                 ->pluck('key')
                 ->all();
+            $monthlyCapabilities = collect($payload['packages'])
+                ->flatMap(fn (array $package) => $package['modules'])
+                ->flatMap(fn (array $module) => $module['capabilities'])
+                ->filter(fn (array $capability): bool => str_starts_with($capability['key'], 'medisphere.limit.monthly_'));
 
             return $request->url() === 'https://kernelbridge.test/api/v1/platform/entitlement-catalogs'
                 && $request->hasHeader('Authorization', 'Bearer catalog-write-token')
                 && $payload['plans'] === []
-                && in_array('medisphere.limit.max_facilities', $capabilityKeys, true);
+                && in_array('medisphere.limit.max_facilities', $capabilityKeys, true)
+                && in_array('medisphere.limit.max_users', $capabilityKeys, true)
+                && $monthlyCapabilities->count() === 8
+                && $monthlyCapabilities->every(fn (array $capability): bool => $capability['scope'] === 'organization'
+                    && $capability['period'] === ['unit' => 'month', 'reset' => 'calendar', 'time_zone' => 'Africa/Lagos']);
         });
     }
 

@@ -2,14 +2,22 @@
 
 namespace App\Models;
 
+use App\Models\Traits\EnforcesMonthlyUsageLimit;
 use App\Models\Traits\Syncable;
 use Illuminate\Database\Eloquent\Model;
 
 class Admission extends Model
 {
-    use Syncable;
+    use Syncable, EnforcesMonthlyUsageLimit;
     
     protected $guarded = [];
+
+    protected function monthlyQuotaGrantKey(): ?string
+    {
+        return in_array($this->status, ['cancelled', 'canceled', 'Cancelled', 'Canceled'], true)
+            ? null
+            : 'medisphere.limit.monthly_admissions';
+    }
 
     public function admittedBy()
     {

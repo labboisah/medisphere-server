@@ -133,17 +133,23 @@ class UserController extends Controller
         app(InstallationCatalog::class)->ids('departments', [$validated['department_id']], 'department_id');
         $password = $validated['password'] ?? Str::random(12);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'department_id' => $validated['department_id'],
-            'password' => $password,
-        ]);
+        $user = app(\App\Services\UserAccountLimit::class)->withActiveUserAddition(function () use ($validated, $request, $password): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'department_id' => $validated['department_id'],
+                'password' => $password,
+            ]);
 
-        if ($request->has('roles')) {
-            $user->syncRoles($request->roles);
-            app(\App\Services\RoleModuleAccess::class)->grantMissing($user);
-        }
+            if ($request->has('roles')) {
+                $user->syncRoles($request->roles);
+                app(\App\Services\RoleModuleAccess::class)->grantMissing($user);
+            }
+
+            AuditLog::record(auth()->user(), 'user.create', $user, null, $user->toArray());
+
+            return $user;
+        });
 
         // Send welcome email with temporary password
         try {
@@ -152,8 +158,6 @@ class UserController extends Controller
             // Log but don't fail the request
             logger()->error('Failed to send user created email: '.$e->getMessage());
         }
-
-        AuditLog::record(auth()->user(), 'user.create', $user, null, $user->toArray());
 
         return redirect()->route('admin.users.index')->with('success', 'User created successfully.');
     }
@@ -182,7 +186,12 @@ class UserController extends Controller
         }
 
         $before = $user->toArray();
-        $user->restore();
+        $restore = fn (): bool => $user->restore();
+        if ($user->active) {
+            app(\App\Services\UserAccountLimit::class)->withActiveUserAddition($restore);
+        } else {
+            $restore();
+        }
         $after = $user->fresh()->toArray();
         AuditLog::record(auth()->user(), 'user.restore', $user, $before, $after);
 
