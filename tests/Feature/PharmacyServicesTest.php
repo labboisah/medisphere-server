@@ -34,7 +34,7 @@ class PharmacyServicesTest extends TestCase
         });
         Schema::create('payments', function (Blueprint $t) {
             $t->id(); $t->string('payment_id')->unique(); $t->decimal('amount', 12, 2); foreach (['bill_id', 'paid_by', 'payment_method_id'] as $c) $t->unsignedBigInteger($c);
-            $t->string('reference_number')->nullable(); $t->string('status'); $t->text('notes'); $t->dateTime('payment_date'); $t->softDeletes(); $t->timestamps();
+            $t->string('reference_number')->nullable(); $t->string('status'); $t->text('notes'); $t->dateTime('payment_date'); $t->dateTime('completed_at')->nullable(); $t->softDeletes(); $t->timestamps();
         });
         (require database_path('migrations/2026_03_09_184420_create_walkin_patients_table.php'))->up();
         (require database_path('migrations/2026_09_28_000001_add_pharmacy_services.php'))->up();
@@ -219,5 +219,16 @@ class PharmacyServicesTest extends TestCase
             'price' => 350,
         ]);
         $this->assertSame(350.0, (float) Payment::first()->amount);
+    }
+
+    public function test_medicines_and_pharmacy_services_provide_cart_feedback(): void
+    {
+        Livewire::test(TransactionWorkspace::class)
+            ->call('addBatchToCart', 1)
+            ->assertSet('cart.0.batch_id', 1)
+            ->assertDispatched('toast', message: 'Medicine added to cart.')
+            ->call('addServiceToCart', 1)
+            ->assertSet('cart.1.service_id', 1)
+            ->assertDispatched('toast', message: 'Service added to cart.');
     }
 }

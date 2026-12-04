@@ -15,8 +15,18 @@ window.medisphereToast = (message, type = 'success') => {
     }));
 };
 
-document.addEventListener('livewire:init', () => {
-    Livewire.on('toast', (event) => {
+const registerLivewireToastListener = () => {
+    if (!window.Livewire) {
+        return;
+    }
+
+    window.Livewire.on('toast', (event) => {
         window.medisphereToast(event.message, event.type || 'success');
     });
-});
+};
+
+if (window.Livewire) {
+    registerLivewireToastListener();
+} else {
+    document.addEventListener('livewire:init', registerLivewireToastListener, { once: true });
+}

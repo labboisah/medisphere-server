@@ -108,6 +108,7 @@ class TransactionWorkspace extends Component
         ];
         $this->cart = array_values($this->cart);
         $this->quantity = 1;
+        $this->feedback('Service added to cart.');
     }
 
     public function addCatalogServiceToCart(int $id): void
@@ -134,6 +135,7 @@ class TransactionWorkspace extends Component
         }
 
         $this->quantity = 1;
+        $this->feedback('Service added to cart.');
     }
 
     public function removeFromCart(int $index): void

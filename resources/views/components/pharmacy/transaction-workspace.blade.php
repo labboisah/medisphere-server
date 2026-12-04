@@ -17,7 +17,7 @@
 
                     <div class="max-h-[480px] space-y-2 overflow-y-auto pr-1">
                         @forelse($batches as $batch)
-                            <button type="button" class="mf-focus w-full rounded-md border border-med-line bg-white p-3 text-left transition hover:bg-med-canvas" wire:click="addBatchToCart({{ $batch->id }})">
+                            <button type="button" class="mf-focus w-full rounded-md border border-med-line bg-white p-3 text-left transition hover:bg-med-canvas disabled:cursor-wait disabled:opacity-60" wire:click="addBatchToCart({{ $batch->id }})" wire:loading.attr="disabled" wire:target="addBatchToCart({{ $batch->id }})">
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
                                         <p class="font-semibold text-med-ink">{{ $batch->medicine?->name }}</p>
@@ -26,6 +26,8 @@
                                     <div class="text-right">
                                         <p class="font-semibold text-med-ink">&#8358;{{ number_format($batch->selling_price, 2) }}</p>
                                         <p class="text-xs {{ $batch->quantity_remaining <= 10 ? 'text-med-danger' : 'text-med-primary' }}">{{ $batch->quantity_remaining }} left</p>
+                                        <span class="text-xs font-semibold text-med-primary" wire:loading.remove wire:target="addBatchToCart({{ $batch->id }})">Add to cart</span>
+                                        <span class="text-xs font-semibold text-med-muted" wire:loading wire:target="addBatchToCart({{ $batch->id }})">Adding...</span>
                                     </div>
                                 </div>
                             </button>
@@ -38,8 +40,8 @@
             <x-ui.card title="General Services" subtitle="Active services from the facility catalog.">
                 <div class="space-y-2">
                     @forelse($catalogServices as $service)
-                        <button type="button" wire:click="addCatalogServiceToCart({{ $service->id }})" class="mf-focus flex w-full items-center justify-between gap-3 rounded-md border border-med-line p-3 text-left">
-                            <span>{{ $service->name }}@if($service->category)<small class="mt-1 block text-med-muted">{{ $service->category }}</small>@endif</span><strong class="shrink-0">&#8358;{{ number_format($service->price, 2) }}</strong>
+                        <button type="button" wire:click="addCatalogServiceToCart({{ $service->id }})" wire:loading.attr="disabled" wire:target="addCatalogServiceToCart({{ $service->id }})" class="mf-focus flex w-full items-center justify-between gap-3 rounded-md border border-med-line p-3 text-left disabled:cursor-wait disabled:opacity-60">
+                            <span>{{ $service->name }}@if($service->category)<small class="mt-1 block text-med-muted">{{ $service->category }}</small>@endif</span><span class="shrink-0 text-right"><strong>&#8358;{{ number_format($service->price, 2) }}</strong><span class="block text-xs font-semibold text-med-primary" wire:loading.remove wire:target="addCatalogServiceToCart({{ $service->id }})">Add to cart</span><span class="block text-xs font-semibold text-med-muted" wire:loading wire:target="addCatalogServiceToCart({{ $service->id }})">Adding...</span></span>
                         </button>
                     @empty
                         <p class="text-med-muted">No active general services are configured.</p>
@@ -52,8 +54,8 @@
                 @endif
                 <div class="mt-3 space-y-2">
                     @forelse($services as $service)
-                        <button type="button" wire:click="addServiceToCart({{ $service->id }})" class="mf-focus flex w-full justify-between rounded-md border border-med-line p-3 text-left">
-                            <span>{{ $service->name }}</span><strong>&#8358;{{ number_format($service->price, 2) }}</strong>
+                        <button type="button" wire:click="addServiceToCart({{ $service->id }})" wire:loading.attr="disabled" wire:target="addServiceToCart({{ $service->id }})" class="mf-focus flex w-full justify-between rounded-md border border-med-line p-3 text-left disabled:cursor-wait disabled:opacity-60">
+                            <span>{{ $service->name }}</span><span class="text-right"><strong>&#8358;{{ number_format($service->price, 2) }}</strong><span class="block text-xs font-semibold text-med-primary" wire:loading.remove wire:target="addServiceToCart({{ $service->id }})">Add to cart</span><span class="block text-xs font-semibold text-med-muted" wire:loading wire:target="addServiceToCart({{ $service->id }})">Adding...</span></span>
                         </button>
                     @empty<p class="text-med-muted">No active services. Ask the Head of Pharmacy to set up service charges.</p>@endforelse
                 </div>
