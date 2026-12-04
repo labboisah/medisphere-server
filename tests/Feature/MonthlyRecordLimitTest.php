@@ -2,14 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\EntitlementLimitProvider;
+use App\Models\Admission;
+use App\Models\Bill;
+use App\Models\InvestigationRequest;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\Payment;
 use App\Models\StockTransaction;
-use App\Models\Bill;
-use App\Models\InvestigationRequest;
-use App\Models\Admission;
-use App\Contracts\EntitlementLimitProvider;
+use App\Services\MonthlyRecordLimit;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -232,6 +233,22 @@ class MonthlyRecordLimitTest extends TestCase
 
         $this->assertDatabaseCount('patient_visits', 2);
         $this->assertDatabaseCount('admissions', 2);
+    }
+
+    public function test_monthly_usage_report_shows_independent_patient_quotas_and_counts(): void
+    {
+        Patient::create(['is_walkIn' => false]);
+        Patient::create(['is_walkIn' => true]);
+
+        $report = app(MonthlyRecordLimit::class)->monthlyUsage();
+        $items = collect($report['items'])->keyBy('grant_key');
+
+        $this->assertCount(8, $report['items']);
+        $this->assertSame('Africa/Lagos', $report['period']['timezone']);
+        $this->assertSame(1, $items['medisphere.limit.monthly_patient_registrations']['used']);
+        $this->assertSame(1, $items['medisphere.limit.monthly_patient_registrations']['limit']);
+        $this->assertSame(1, $items['medisphere.limit.monthly_walk_in_patient_registrations']['used']);
+        $this->assertSame(1, $items['medisphere.limit.monthly_walk_in_patient_registrations']['limit']);
     }
 
     private function assertMonthlyLimitReached(callable $operation): void

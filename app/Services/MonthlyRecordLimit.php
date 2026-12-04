@@ -21,48 +21,56 @@ final class MonthlyRecordLimit
     private const DEFINITIONS = [
         'medisphere.limit.monthly_patient_registrations' => [
             'model' => Patient::class,
+            'label' => 'Patient registrations',
             'unit' => 'registrations',
             'scope' => 'organization',
             'filter' => 'regular_patient',
         ],
         'medisphere.limit.monthly_walk_in_patient_registrations' => [
             'model' => Patient::class,
+            'label' => 'Walk-in patient registrations',
             'unit' => 'registrations',
             'scope' => 'organization',
             'filter' => 'walk_in_patient',
         ],
         'medisphere.limit.monthly_dispense_transactions' => [
             'model' => StockTransaction::class,
+            'label' => 'Dispense transactions',
             'unit' => 'transactions',
             'scope' => 'organization',
             'filter' => 'dispense_transaction',
         ],
         'medisphere.limit.monthly_bills' => [
             'model' => Bill::class,
+            'label' => 'Bills',
             'unit' => 'bills',
             'scope' => 'organization',
             'filter' => 'issued_bill',
         ],
         'medisphere.limit.monthly_completed_payments' => [
             'model' => Payment::class,
+            'label' => 'Completed payments',
             'unit' => 'payments',
             'scope' => 'organization',
             'filter' => 'completed_payment',
         ],
         'medisphere.limit.monthly_investigation_requests' => [
             'model' => InvestigationRequest::class,
+            'label' => 'Investigation requests',
             'unit' => 'requests',
             'scope' => 'organization',
             'filter' => 'investigation_request',
         ],
         'medisphere.limit.monthly_patient_visits' => [
             'model' => PatientVisit::class,
+            'label' => 'Patient visits',
             'unit' => 'visits',
             'scope' => 'organization',
             'filter' => 'patient_visit',
         ],
         'medisphere.limit.monthly_admissions' => [
             'model' => Admission::class,
+            'label' => 'Patient admissions',
             'unit' => 'admissions',
             'scope' => 'organization',
             'filter' => 'admission',
@@ -90,9 +98,9 @@ final class MonthlyRecordLimit
             return $operation();
         }
 
-        $add = function () use ($grantKey, $definition, $record, $operation): mixed {
+        $add = function () use ($grantKey, $definition, $operation): mixed {
             $this->lockQuota($grantKey);
-            $this->assertCanAdd($grantKey, $definition, $record);
+            $this->assertCanAdd($grantKey, $definition);
 
             return $operation();
         };
@@ -104,7 +112,7 @@ final class MonthlyRecordLimit
         return DB::transaction($add, 3);
     }
 
-    private function assertCanAdd(string $grantKey, array $definition, Model $record): void
+    private function assertCanAdd(string $grantKey, array $definition): void
     {
         $grant = $this->grant($grantKey, $definition);
         if (in_array($grant['status'], ['absent', 'unlimited', 'license_unavailable'], true)) {
@@ -112,7 +120,7 @@ final class MonthlyRecordLimit
         }
 
         $limit = $grant['status'] === 'disabled' ? 0 : $this->finiteValue($grant, $grantKey);
-        if ($this->usage($grantKey, $definition, $record) >= $limit) {
+        if ($this->usage($grantKey, $definition) >= $limit) {
             throw ValidationException::withMessages([
                 'monthly_limit' => "The plan's monthly limit of {$limit} {$definition['unit']} has been reached.",
             ]);
@@ -157,11 +165,68 @@ final class MonthlyRecordLimit
         return (int) $value;
     }
 
-    private function usage(string $grantKey, array $definition, Model $record): int
+    public function monthlyUsage(): array
     {
         $catalogDefinitions = (array) config('entitlement_framework.limit_capabilities', []);
-        $timezone = $catalogDefinitions[$grantKey]['period']['time_zone'];
-        $now = CarbonImmutable::now($timezone);
+        $items = [];
+        $periodStart = null;
+        $periodEnd = null;
+        $periodTimezone = config('app.timezone', 'UTC');
+
+        foreach (self::DEFINITIONS as $grantKey => $definition) {
+            $timezone = $catalogDefinitions[$grantKey]['period']['time_zone'] ?? $periodTimezone;
+            $now = CarbonImmutable::now($timezone);
+            $start = $now->startOfMonth();
+            $end = $now->addMonthNoOverflow()->startOfMonth();
+            $periodStart ??= $start;
+            $periodEnd ??= $end;
+            $periodTimezone = $timezone;
+
+            $used = $this->usage($grantKey, $definition, $now);
+            $status = 'invalid';
+            $limit = null;
+            $message = null;
+
+            try {
+                $grant = $this->grant($grantKey, $definition);
+                $status = $grant['status'];
+                if ($status === 'disabled') {
+                    $limit = 0;
+                } elseif ($status === 'finite') {
+                    $limit = $this->finiteValue($grant, $grantKey);
+                }
+            } catch (ValidationException $exception) {
+                $message = collect($exception->errors())->flatten()->implode(' ');
+            }
+
+            $items[] = [
+                'grant_key' => $grantKey,
+                'label' => $definition['label'],
+                'unit' => $definition['unit'],
+                'used' => $used,
+                'limit' => $limit,
+                'remaining' => $limit === null ? null : max(0, $limit - $used),
+                'percentage' => $limit === null || $limit === 0 ? null : round(($used / $limit) * 100, 1),
+                'status' => $status,
+                'message' => $message,
+            ];
+        }
+
+        return [
+            'period' => [
+                'start' => $periodStart?->toDateString(),
+                'end' => $periodEnd?->subDay()->toDateString(),
+                'timezone' => $periodTimezone,
+            ],
+            'items' => $items,
+        ];
+    }
+
+    private function usage(string $grantKey, array $definition, ?CarbonImmutable $now = null): int
+    {
+        $catalogDefinitions = (array) config('entitlement_framework.limit_capabilities', []);
+        $timezone = $catalogDefinitions[$grantKey]['period']['time_zone'] ?? config('app.timezone', 'UTC');
+        $now ??= CarbonImmutable::now($timezone);
         $start = $now->startOfMonth()->setTimezone('UTC')->format('Y-m-d H:i:s');
         $end = $now->addMonthNoOverflow()->startOfMonth()->setTimezone('UTC')->format('Y-m-d H:i:s');
 

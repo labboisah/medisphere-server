@@ -1,6 +1,7 @@
 {
   "artisan_commands": [],
   "seeders": [
-    "Database\\Seeders\\SystemUpdateSeeder"
+    "Database\\Seeders\\SystemUpdateSeeder",
+    "Database\\Seeders\\PlanUsageSeeder"
   ]
 }

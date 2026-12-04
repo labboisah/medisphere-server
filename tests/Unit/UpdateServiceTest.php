@@ -75,4 +75,19 @@ class UpdateServiceTest extends TestCase
             $this->assertStringContainsString('Database\\Seeders', $exception->getMessage());
         }
     }
+
+    public function test_release_manifest_seeds_the_admin_update_and_plan_usage_menus(): void
+    {
+        $service = app(UpdateService::class);
+        $manifest = $service->manifestFromJson((string) file_get_contents(base_path('deploy/update-manifest.json')));
+        $steps = $service->stepsForManifest($manifest);
+
+        $this->assertSame([
+            'Database\\Seeders\\SystemUpdateSeeder',
+            'Database\\Seeders\\PlanUsageSeeder',
+        ], $manifest['seeders']);
+        $this->assertSame('Run database migrations', $steps[2]['title']);
+        $this->assertSame('Run seeder: Database\\Seeders\\SystemUpdateSeeder', $steps[3]['title']);
+        $this->assertSame('Run seeder: Database\\Seeders\\PlanUsageSeeder', $steps[4]['title']);
+    }
 }

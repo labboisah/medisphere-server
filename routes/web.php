@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\BillInvestigationController;
 use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\ExpenseController;
+use App\Http\Controllers\Admin\PlanUsageController;
 use App\Http\Controllers\Admin\PatientRegisterController as AdminPatientRegisterController;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
 use App\Livewire\Admin\AccessControlManager;
@@ -195,6 +196,10 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
     Route::post('/system/update/run', [SystemUpdateController::class, 'update'])
         ->middleware('role:administrator')
         ->name('system.update.run');
+
+    Route::get('/system/usage', PlanUsageController::class)
+        ->middleware('role:administrator')
+        ->name('system.usage');
 
     Route::get('/sync/dashboard', [SyncronizationController::class, 'index'])
         ->middleware('role:administrator')

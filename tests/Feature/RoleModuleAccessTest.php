@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\LicenseService;
 use App\Services\RoleModuleAccess;
 use App\Services\SidebarService;
+use Database\Seeders\PlanUsageSeeder;
 use Database\Seeders\SystemUpdateSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -166,6 +167,22 @@ class RoleModuleAccessTest extends TestCase
         $module = Module::query()->where('name', 'system_update')->firstOrFail();
         $permission = Permission::query()->where('name', 'system.update')->firstOrFail();
 
+        $this->assertSame('core', $module->license_module);
+        $this->assertTrue($module->is_sidebar_visible);
+        $this->assertTrue($administrator->modules()->whereKey($module->id)->exists());
+        $this->assertTrue($administrator->permissions()->whereKey($permission->id)->exists());
+    }
+
+    public function test_plan_usage_seeder_creates_the_admin_menu_item(): void
+    {
+        $administrator = Role::create(['name' => 'administrator']);
+
+        $this->seed(PlanUsageSeeder::class);
+
+        $module = Module::query()->where('name', 'plan_usage')->firstOrFail();
+        $permission = Permission::query()->where('name', 'system.usage')->firstOrFail();
+
+        $this->assertSame('admin.system.usage', $module->route);
         $this->assertSame('core', $module->license_module);
         $this->assertTrue($module->is_sidebar_visible);
         $this->assertTrue($administrator->modules()->whereKey($module->id)->exists());

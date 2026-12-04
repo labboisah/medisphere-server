@@ -12,6 +12,7 @@ export default defineConfig({
                 'resources/js/modern.js',
                 'resources/js/datatable.js',
                 'resources/js/charts.js',
+                'resources/js/plan-usage.js',
                 'resources/js/address.js',
             ],
             refresh: true,

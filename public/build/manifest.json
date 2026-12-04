@@ -55,7 +55,7 @@
     ]
   },
   "resources/css/modern.css": {
-    "file": "assets/modern-BMS24_E4.css",
+    "file": "assets/modern-CY6VdqNI.css",
     "src": "resources/css/modern.css",
     "isEntry": true,
     "name": "modern",
@@ -115,6 +115,15 @@
     "imports": [
       "_bootstrap-DsbP9Jus.js",
       "_module.esm-DLuZkmyn.js"
+    ]
+  },
+  "resources/js/plan-usage.js": {
+    "file": "assets/plan-usage--gAAe43M.js",
+    "name": "plan-usage",
+    "src": "resources/js/plan-usage.js",
+    "isEntry": true,
+    "imports": [
+      "_vendor-charts-sRkgK8jz.js"
     ]
   }
 }

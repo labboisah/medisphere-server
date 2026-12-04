@@ -68,6 +68,7 @@ return [
     'admin.sync.*' => ['synchronization'],
     'admin.backup.*' => ['maintenance'],
     'admin.system.update*' => ['core'],
+    'admin.system.usage*' => ['core'],
     'wifi-sharing.*' => ['maintenance'],
     'reports.*' => ['reports'],
     'reports.finance.*' => ['finance'],
