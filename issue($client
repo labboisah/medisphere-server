@@ -1,0 +1,22 @@
+
+   InvalidArgumentException 
+
+  Unexpected end of input
+
+  at vendor\psy\psysh\src\Shell.php:1516
+    [90m1512[0m[90m▕ [0m
+    [90m1513[0m[90m▕ [0m[35;1m        if (![0m[39;1m$this[0m[35;1m->[0m[39;1mhasValidCode[0m[35;1m()) {[0m
+    [90m1514[0m[90m▕ [0m[35;1m            [0m[39;1m$this[0m[35;1m->[0m[39;1mpopCodeStack[0m[35;1m();[0m
+    [90m1515[0m[90m▕ [0m
+[31;1m  ➜ [0m[3;1m1516[0m[90m▕ [0m[35;1m            throw new \InvalidArgumentException([0m[37m'Unexpected end of input'[0m[35;1m);[0m
+    [90m1517[0m[90m▕ [0m[35;1m        }[0m
+    [90m1518[0m[90m▕ [0m[35;1m    }[0m
+    [90m1519[0m[90m▕ [0m
+    [90m1520[0m[90m▕ [0m[35;1m    [0m[90;3m/**[0m
+
+  1   vendor\psy\psysh\src\Shell.php:2215
+      Psy\Shell::setCode("'$product")
+
+  2   vendor\laravel\tinker\src\Console\TinkerCommand.php:77
+      Psy\Shell::execute("'$product")
+
