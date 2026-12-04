@@ -14,11 +14,7 @@ class SystemUpdateController extends Controller
 
         return view('admin.update', [
             'hasUpdate' => $status['has_update'],
-            'local' => $status['local'],
-            'remote' => $status['remote'],
             'updateReason' => $status['reason'],
-            'guide' => $status['guide'],
-            'manifest' => $status['manifest'],
         ]);
     }
 

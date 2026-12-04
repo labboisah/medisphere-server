@@ -2,82 +2,49 @@
 
 @section('title', 'System Update')
 @section('page-title', 'System Update')
-@section('page-subtitle', 'Compare origin/main with this installation and apply the release update.')
+@section('page-subtitle', 'Check for an update and apply it when available.')
 
 @section('content')
-    <x-ui.page title="System Update" subtitle="Compare origin/main with this installation and apply the release update.">
-        <div class="grid gap-6 xl:grid-cols-12">
-            @if($updateReason)
-                <div class="xl:col-span-12 rounded-md border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    {{ $updateReason }}
+    <x-ui.page title="System Update" subtitle="Check for an update and apply it when available.">
+        <x-ui.card title="Update status">
+            @if($hasUpdate)
+                <div role="status" class="rounded-md border border-orange-200 bg-orange-50 px-4 py-4 text-orange-900">
+                    <h2 class="font-semibold">A system update is available</h2>
+                    <p class="mt-1 text-sm">Click the button below to update this server. Keep this page open while the update runs.</p>
+                </div>
+                <x-ui.button type="button" id="startUpdateBtn" class="mt-4">
+                    <i class="bi bi-download"></i>
+                    Update server now
+                </x-ui.button>
+
+                <div id="updateProgress" class="mt-6 hidden space-y-5">
+                    <div>
+                        <div class="mb-2 flex items-center justify-between text-sm font-semibold text-med-ink">
+                            <span id="overallProgressLabel">Update progress</span>
+                            <span id="progressText">0%</span>
+                        </div>
+                        <div class="h-3 overflow-hidden rounded-full bg-med-canvas">
+                            <div id="updateProgressBar" class="h-full rounded-full bg-med-primary transition-all" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div id="updateSteps" class="space-y-4" aria-live="polite"></div>
+
+                    <div id="updateLogs" class="hidden h-72 overflow-auto rounded-md bg-slate-950 p-4 font-mono text-sm text-slate-100"></div>
+                </div>
+            @elseif($updateReason)
+                <div role="alert" class="rounded-md border border-orange-200 bg-orange-50 px-4 py-4 text-orange-900">
+                    <h2 class="font-semibold">An update cannot be started yet</h2>
+                    <p class="mt-1 text-sm">{{ $updateReason }}</p>
+                    <p class="mt-2 text-sm">Resolve this issue, then reload this page to check again.</p>
+                </div>
+            @else
+                <div role="status" class="rounded-md border border-green-200 bg-green-50 px-4 py-4 text-green-900">
+                    <h2 class="font-semibold">Your system is up to date</h2>
+                    <p class="mt-1 text-sm">No update is needed right now.</p>
                 </div>
             @endif
-
-            <x-ui.card class="xl:col-span-6" title="Local main">
-                <code class="block break-all rounded-md bg-slate-950 p-4 text-sm text-sky-300">{{ $local ?? 'Unavailable' }}</code>
-            </x-ui.card>
-
-            <x-ui.card class="xl:col-span-6" title="origin/main">
-                <code class="block break-all rounded-md bg-slate-950 p-4 text-sm text-green-300">{{ $remote ?? 'Unavailable' }}</code>
-            </x-ui.card>
-
-            <x-ui.card class="xl:col-span-12" title="Update status">
-                @if($hasUpdate)
-                    <div class="space-y-5">
-                        <div class="rounded-md border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">
-                            A fast-forward update is available. The application will enter maintenance mode while it runs.
-                        </div>
-
-                        <div class="space-y-2">
-                            <h3 class="font-semibold">Release guide</h3>
-                            <pre class="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-slate-950 p-4 text-sm text-slate-100">{{ $guide }}</pre>
-                        </div>
-
-                        <div class="space-y-2">
-                            <h3 class="font-semibold">Release actions</h3>
-                            @if($manifest['artisan_commands'] === [] && $manifest['seeders'] === [])
-                                <p class="text-sm text-med-muted">This release has no additional Artisan commands or seeders.</p>
-                            @else
-                                <ul class="list-inside list-disc space-y-1 text-sm">
-                                    @foreach($manifest['artisan_commands'] as $entry)
-                                        <li>Artisan: <code>{{ $entry['command'] }} {{ implode(' ', $entry['arguments']) }}</code></li>
-                                    @endforeach
-                                    @foreach($manifest['seeders'] as $seeder)
-                                        <li>Seeder: <code>{{ $seeder }}</code></li>
-                                    @endforeach
-                                </ul>
-                                <p class="text-sm text-med-muted">The listed actions run automatically after migrations, in the order shown.</p>
-                            @endif
-                        </div>
-
-                        <div>
-                            <div class="mb-2 flex items-center justify-between text-sm font-semibold text-med-ink">
-                                <span id="overallProgressLabel">Update progress</span>
-                                <span id="progressText">0%</span>
-                            </div>
-                            <div class="h-3 overflow-hidden rounded-full bg-med-canvas">
-                                <div id="updateProgressBar" class="h-full rounded-full bg-med-primary transition-all" style="width: 0%"></div>
-                            </div>
-                        </div>
-
-                        <div id="updateSteps" class="space-y-4" aria-live="polite"></div>
-
-                        <div id="updateLogs" class="hidden h-72 overflow-auto rounded-md bg-slate-950 p-4 font-mono text-sm text-slate-100"></div>
-
-                        <x-ui.button type="button" id="startUpdateBtn">
-                            <i class="bi bi-download"></i>
-                            Install Update
-                        </x-ui.button>
-                    </div>
-                @elseif(! $updateReason)
-                    <div class="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                        <i class="bi bi-check-circle"></i>
-                        This installation is up to date with origin/main.
-                    </div>
-                @endif
-            </x-ui.card>
-        </div>
+        </x-ui.card>
     </x-ui.page>
 
     @if($hasUpdate)
@@ -87,6 +54,7 @@
                 const progressBar = document.getElementById('updateProgressBar');
                 const progressText = document.getElementById('progressText');
                 const progressLabel = document.getElementById('overallProgressLabel');
+                const progress = document.getElementById('updateProgress');
                 const steps = document.getElementById('updateSteps');
                 const logs = document.getElementById('updateLogs');
                 const stepElements = new Map();
@@ -172,6 +140,7 @@
 
                 button.disabled = true;
                 button.textContent = 'Updating...';
+                progress.classList.remove('hidden');
                 logs.textContent = '';
                 logs.classList.add('hidden');
                 steps.textContent = '';

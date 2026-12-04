@@ -1,6 +1,6 @@
 # Server update guide
 
-The System Update page compares the installed `main` branch with `origin/main`. An update is offered only for a clean, fast-forwardable checkout of the expected MediSphere Server repository.
+The System Update page compares the installed `main` branch with `origin/main`. It clearly reports when an update is available, when the installation is up to date, or why an update cannot start. An update is offered only for a clean, fast-forwardable checkout of the expected MediSphere Server repository.
 
 The updater enables maintenance mode, fast-forwards the code, installs dependencies from `composer.lock`, runs migrations, then executes the release actions below. It clears Laravel optimization caches and restores the application afterward.
 

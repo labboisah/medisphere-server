@@ -3,10 +3,35 @@
 namespace Tests\Unit;
 
 use App\Services\UpdateService;
+use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
 
 class UpdateServiceTest extends TestCase
 {
+    public function test_update_page_shows_a_clear_action_or_status_message(): void
+    {
+        $renderPage = fn (bool $hasUpdate, ?string $reason): string => view('admin.update', [
+            'hasUpdate' => $hasUpdate,
+            'updateReason' => $reason,
+            'errors' => new ViewErrorBag,
+        ])->render();
+
+        $updatePage = $renderPage(true, null);
+        $this->assertStringContainsString('A system update is available', $updatePage);
+        $this->assertStringContainsString('Update server now', $updatePage);
+        $this->assertStringNotContainsString('Local main', $updatePage);
+        $this->assertStringNotContainsString('Release actions', $updatePage);
+
+        $upToDatePage = $renderPage(false, null);
+        $this->assertStringContainsString('Your system is up to date', $upToDatePage);
+        $this->assertStringNotContainsString('Update server now', $upToDatePage);
+
+        $blockedPage = $renderPage(false, 'The working tree has local changes.');
+        $this->assertStringContainsString('An update cannot be started yet', $blockedPage);
+        $this->assertStringContainsString('The working tree has local changes.', $blockedPage);
+        $this->assertStringNotContainsString('Update server now', $blockedPage);
+    }
+
     public function test_update_steps_install_composer_before_running_migrations_and_release_actions(): void
     {
         $service = app(UpdateService::class);
