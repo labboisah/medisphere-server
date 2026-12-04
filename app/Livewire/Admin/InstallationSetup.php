@@ -10,13 +10,14 @@ use App\Services\CentralLicenseService;
 use App\Services\InstallationAdministrator;
 use App\Services\LicenseService;
 use App\Services\OperationalHealthRetry;
+use App\Services\ProductEntitlementService;
 use App\Services\SystemBranding;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use KernelBridge\LicensingClient\Services\LicenseCacheService;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -334,6 +335,21 @@ class InstallationSetup extends Component
         $this->operationalSyncMessage = 'Retry requested. The message remains queued until the connector sends it.';
     }
 
+    private function entitlementStatusLabel(string $status): string
+    {
+        return match ($status) {
+            'granted' => 'Included',
+            'disabled' => 'Disabled',
+            'absent' => 'Not included',
+            'unlimited' => 'Unlimited',
+            'license_unavailable' => 'Unavailable',
+            'malformed' => 'Invalid grant data',
+            'unsupported' => 'Unsupported grant format',
+            'not_a_limit' => 'Invalid grant type',
+            default => ucfirst(str_replace('_', ' ', $status)),
+        };
+    }
+
     public function render()
     {
         $operationalSync = null;
@@ -348,6 +364,54 @@ class InstallationSetup extends Component
             ];
         }
 
+        $moduleCapabilities = [];
+        $limitCapabilities = [];
+        $hasGrantedModules = false;
+        if (config('central_licensing.enabled')) {
+            $entitlements = app(ProductEntitlementService::class);
+            foreach ((array) config('entitlement_framework.module_capabilities', []) as $module => $grantKey) {
+                $decision = $entitlements->moduleDecision($module);
+                $status = $decision['status'] ?? 'malformed';
+                $moduleCapabilities[] = [
+                    'key' => $grantKey,
+                    'label' => config("medisphere_modules.features.{$module}", $module),
+                    'description' => config("entitlement_framework.module_descriptions.{$module}", ''),
+                    'status' => $this->entitlementStatusLabel($status),
+                ];
+                $hasGrantedModules = $hasGrantedModules || ($decision['allowed'] ?? false);
+            }
+
+            foreach ((array) config('entitlement_framework.limit_capabilities', []) as $grantKey => $definition) {
+                $grant = $entitlements->limit($grantKey);
+                $status = $grant['status'] ?? 'malformed';
+                $value = $grant['value'] ?? null;
+                if ($status === 'finite'
+                    && (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0)) {
+                    $status = 'malformed';
+                    $value = null;
+                }
+
+                $period = $definition['period'] ?? null;
+                $periodLabel = '—';
+                if (is_array($period)) {
+                    $periodLabel = ucfirst($period['reset']).' '.$period['unit'];
+                    if (isset($period['time_zone'])) {
+                        $periodLabel .= ' ('.$period['time_zone'].')';
+                    }
+                }
+
+                $limitCapabilities[] = [
+                    'key' => $grantKey,
+                    'label' => Str::headline(Str::afterLast($grantKey, '.')),
+                    'description' => $definition['description'] ?? '',
+                    'unit' => $definition['unit'] ?? '',
+                    'period' => $periodLabel,
+                    'value' => $status === 'finite' ? $value : null,
+                    'status' => $this->entitlementStatusLabel($status),
+                ];
+            }
+        }
+
         return view('components.admin.installation-setup', [
             'operationalSync' => $operationalSync,
             'entitlementDiagnostics' => config('central_licensing.enabled') ? app(CentralLicenseService::class)->entitlementDiagnostics() : [],
@@ -357,9 +421,9 @@ class InstallationSetup extends Component
             'artworkSlots' => SystemBranding::ARTWORK,
             'previewColors' => app(SystemBranding::class)->colors(app(SystemBranding::class)->template($this->welcomeTemplate, $this->plan), $this->welcomeColors),
             'currentLogoUrl' => app(SystemBranding::class)->logoUrl(),
-            'grantedModules' => config('central_licensing.enabled')
-                ? app(CentralLicenseService::class)->configuredModules()
-                : [],
+            'moduleCapabilities' => $moduleCapabilities,
+            'limitCapabilities' => $limitCapabilities,
+            'hasGrantedModules' => $hasGrantedModules,
             'plans' => config('medisphere_modules.plans'),
             'features' => config('medisphere_modules.features'),
             'required' => config('medisphere_modules.required'),

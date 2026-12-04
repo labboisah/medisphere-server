@@ -26,6 +26,8 @@ Apply the additive `2026_09_27_000001_add_installation_admin_to_users` migration
 Package definitions/dependencies: `config/medisphere_modules.php`.
 Route restrictions: `config/installation_routes.php`; all matching rules apply and `|` means either module can support a shared route. Add rules when introducing new feature routes. Package checks do not grant operational role permissions and do not constitute cryptographically signed remote licensing.
 
+When KernelBridge licensing is enabled, Installation Setup lists every MediSphere module capability and its grant status, plus subscription limits with their current values and periods. This view is read-only: change grants in KernelBridge and refresh the subscription. Credentials and signed entitlement payloads are not displayed.
+
 ## Verification
 
 ```sh

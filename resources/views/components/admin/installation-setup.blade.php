@@ -144,16 +144,61 @@
                         <div><dt class="font-semibold">Last verification error</dt><dd>{{ $entitlementDiagnostics['last_error_code'] }}</dd></div>
                     @endif
                 </dl>
-                <h3 class="mb-3 font-semibold">Modules granted to this installation</h3>
-                @if($grantedModules)
-                    <ul class="mb-4 grid gap-2 text-sm md:grid-cols-2">
-                        @foreach($grantedModules as $module)
-                            <li class="rounded border border-med-line px-3 py-2">{{ $features[$module] ?? $module }}</li>
-                        @endforeach
-                    </ul>
-                @else
+                <h3 class="mb-3 font-semibold">Product capabilities</h3>
+                <p class="mb-3 text-sm text-med-muted">Each module below is evaluated against this installation's active subscription snapshot.</p>
+                @if(! $hasGrantedModules)
                     <p role="status" class="mb-4 text-sm text-med-danger">No MediSphere modules are currently granted in the active entitlement snapshot. Refresh the subscription or contact the KernelBridge administrator; local package selection is disabled.</p>
                 @endif
+                <div class="mb-6 overflow-x-auto">
+                    <table class="w-full border-collapse text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-med-line">
+                                <th scope="col" class="px-3 py-2">Capability</th>
+                                <th scope="col" class="px-3 py-2">Grant key</th>
+                                <th scope="col" class="px-3 py-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($moduleCapabilities as $capability)
+                                <tr wire:key="installation-capability-{{ $capability['key'] }}" class="border-b border-med-line">
+                                    <th scope="row" class="px-3 py-2 font-medium">
+                                        {{ $capability['label'] }}
+                                        <span class="block text-xs font-normal text-med-muted">{{ $capability['description'] }}</span>
+                                    </th>
+                                    <td class="break-all px-3 py-2"><code>{{ $capability['key'] }}</code></td>
+                                    <td class="px-3 py-2">{{ $capability['status'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <h3 class="mb-3 font-semibold">Plan limits</h3>
+                <p class="mb-3 text-sm text-med-muted">Limit values are read-only and come from the active subscription snapshot.</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-med-line">
+                                <th scope="col" class="px-3 py-2">Limit</th>
+                                <th scope="col" class="px-3 py-2">Grant key</th>
+                                <th scope="col" class="px-3 py-2">Plan value</th>
+                                <th scope="col" class="px-3 py-2">Period</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($limitCapabilities as $limit)
+                                <tr wire:key="installation-limit-{{ $limit['key'] }}" class="border-b border-med-line">
+                                    <th scope="row" class="px-3 py-2 font-medium">
+                                        {{ $limit['label'] }}
+                                        <span class="block text-xs font-normal text-med-muted">{{ $limit['description'] }}</span>
+                                    </th>
+                                    <td class="break-all px-3 py-2"><code>{{ $limit['key'] }}</code></td>
+                                    <td class="px-3 py-2">{{ $limit['value'] !== null ? $limit['value'].' '.$limit['unit'] : $limit['status'] }}</td>
+                                    <td class="px-3 py-2">{{ $limit['period'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
                 <p class="text-sm text-med-muted">Package and module access is read from the active KernelBridge entitlement. To change it, update the plan in KernelBridge and refresh the subscription here. This screen cannot assign packages or override plan grants.</p>
             </x-ui.card>
         @else

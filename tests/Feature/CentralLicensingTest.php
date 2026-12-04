@@ -7,6 +7,7 @@ use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\CheckRoleOrPermission;
 use App\Http\Middleware\EnsureCentralLicense;
 use App\Http\Middleware\EnsureInstallationModules;
+use App\Livewire\Admin\InstallationSetup;
 use App\Livewire\Dashboard;
 use App\Models\Role;
 use App\Models\User;
@@ -37,6 +38,7 @@ use Illuminate\Validation\ValidationException;
 use KernelBridge\LicensingClient\Services\DeviceIdentity;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
 use KernelBridge\LicensingClient\Services\LicenseVerificationService;
+use Livewire\Livewire;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -1095,6 +1097,46 @@ class CentralLicensingTest extends TestCase
         $this->assertNotContains('patients', $keys);
         $this->cache->reset();
         $this->assertNull($catalog->availableForInstallation());
+    }
+
+    public function test_installation_setup_displays_entitlement_capabilities_and_limit_grants(): void
+    {
+        $this->cache->storeVerified('installation-setup-test', [
+            'license_uuid' => 'license-installation-setup-test',
+            'subscription_uuid' => 'subscription-installation-setup-test',
+            'status' => 'active',
+            'expires_at' => now()->addYear()->toISOString(),
+        ], [
+            'status' => 'active',
+            'ends_at' => now()->addYear()->toISOString(),
+        ], [
+            'entitlements' => [
+                ['key' => 'medisphere.module.pharmacy', 'enabled' => true, 'limit' => null],
+                ['key' => 'medisphere.module.billing', 'enabled' => false, 'limit' => null],
+                ['key' => 'medisphere.limit.max_users', 'enabled' => true, 'limit' => 25],
+                ['key' => 'medisphere.limit.max_facilities', 'enabled' => true, 'limit' => 'unlimited'],
+            ],
+        ]);
+        $admin = User::withoutEvents(function (): User {
+            $user = new User([
+                'name' => 'Installation Admin',
+                'email' => 'installation-admin@example.test',
+                'password' => 'test-password',
+            ]);
+            $user->is_installation_admin = true;
+            $user->save();
+
+            return $user;
+        });
+
+        Livewire::actingAs($admin)->test(InstallationSetup::class)
+            ->assertSee('Product capabilities')
+            ->assertSee('Pharmacy')->assertSee('Included')
+            ->assertSee('Billing')->assertSee('Disabled')
+            ->assertSee('Plan limits')
+            ->assertSee('Max Users')->assertSee('25 users')
+            ->assertSee('Max Facilities')->assertSee('Unlimited')
+            ->assertSee('Not included');
     }
 
     /** @return array{algorithm: string, key_id: string, payload_json: string, signature: string} */
