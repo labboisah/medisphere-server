@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Module;
 use App\Models\ModuleUserAccess;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\LicenseService;
 use App\Services\RoleModuleAccess;
 use App\Services\SidebarService;
+use Database\Seeders\SystemUpdateSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -73,7 +75,16 @@ class RoleModuleAccessTest extends TestCase
         Schema::create('permissions', function (Blueprint $t) {
             $t->id();
             $t->string('name');
+            $t->string('display_name')->nullable();
+            $t->string('description')->nullable();
+            $t->string('module')->nullable();
             $t->unsignedBigInteger('module_id')->nullable();
+            $t->string('action')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('role_permission', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->unsignedBigInteger('permission_id');
         });
         (require database_path('migrations/2026_08_27_000004_create_module_user_access_table.php'))->up();
         $this->partialMock(LicenseService::class, function ($mock) {
@@ -115,6 +126,50 @@ class RoleModuleAccessTest extends TestCase
         $this->assertTrue(app(LicenseService::class)->moduleEnabled('pharmacy'));
         $this->assertFalse(app(LicenseService::class)->userHasModuleAccess($user, 'pharmacy'));
         $this->assertSame(0, $user->moduleAccess()->count());
+    }
+
+    public function test_system_update_is_visible_to_administrators_without_the_maintenance_plan_module(): void
+    {
+        $role = Role::create(['name' => 'administrator']);
+        $user = User::create(['name' => 'Administrator', 'email' => 'admin@example.test', 'password' => 'password']);
+        $user->syncRoles([$role->id]);
+        $module = new Module([
+            'name' => 'system_update',
+            'route' => 'admin.system.update',
+            'license_module' => 'maintenance',
+        ]);
+        $pharmacyTechnician = $this->technician();
+
+        $this->assertTrue(app(SidebarService::class)->canShowItem($user, $module));
+        $this->assertFalse(app(SidebarService::class)->canShowItem($pharmacyTechnician, $module));
+    }
+
+    public function test_system_update_route_requires_core_but_not_maintenance(): void
+    {
+        $this->partialMock(LicenseService::class, function ($mock): void {
+            $mock->shouldReceive('moduleEnabled')->andReturnUsing(fn ($module) => $module === 'core');
+        });
+
+        $license = app(LicenseService::class);
+
+        $this->assertTrue($license->routeEnabled('admin.system.update'));
+        $this->assertTrue($license->routeEnabled('admin.system.update.run'));
+        $this->assertFalse($license->routeEnabled('admin.backup.index'));
+    }
+
+    public function test_system_update_seeder_creates_the_admin_menu_item_without_maintenance(): void
+    {
+        $administrator = Role::create(['name' => 'administrator']);
+
+        $this->seed(SystemUpdateSeeder::class);
+
+        $module = Module::query()->where('name', 'system_update')->firstOrFail();
+        $permission = Permission::query()->where('name', 'system.update')->firstOrFail();
+
+        $this->assertSame('core', $module->license_module);
+        $this->assertTrue($module->is_sidebar_visible);
+        $this->assertTrue($administrator->modules()->whereKey($module->id)->exists());
+        $this->assertTrue($administrator->permissions()->whereKey($permission->id)->exists());
     }
 
     public function test_technician_does_not_see_manager_only_pharmacy_links(): void

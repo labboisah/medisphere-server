@@ -67,7 +67,7 @@ return [
     'admin.temporary-permissions.*' => ['access_control'],
     'admin.sync.*' => ['synchronization'],
     'admin.backup.*' => ['maintenance'],
-    'admin.system.*' => ['maintenance'],
+    'admin.system.update*' => ['core'],
     'wifi-sharing.*' => ['maintenance'],
     'reports.*' => ['reports'],
     'reports.finance.*' => ['finance'],

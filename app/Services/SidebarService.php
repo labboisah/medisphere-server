@@ -57,6 +57,12 @@ class SidebarService
 
     public function canShowItem(User $user, Module $module): bool
     {
+        if ($module->name === 'system_update') {
+            return $user->hasRole('administrator')
+                && $this->license->routeEnabled($module->route)
+                && $this->routeCanBeGenerated($module->route);
+        }
+
         $finance = app(PackageFinanceAccess::class);
         if ($finance->matches($module->route)) {
             return $finance->allows($user) && str_starts_with($module->route, 'admin.') && $this->routeCanBeGenerated($module->route);

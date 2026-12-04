@@ -171,7 +171,7 @@ class ModulePermissionSeeder extends Seeder
             $this->item('file_types', 'File Types', 'bi-folder2-open', 'admin.file-types.index', 'access_control', 'administration', ['administrator', 'medical_director'], ['file_type.read', 'patient.read'], ['admin.file-types.*'], 217),
             $this->item('module_access', 'Module Access', 'bi-ui-checks-grid', 'admin.access-control', 'access_control', 'administration', ['administrator'], ['module_access.manage'], ['admin.access-control'], 218, false),
             $this->item('data_sync', 'Data Sync', 'bi-cloud-arrow-up', 'admin.sync.index', 'synchronization', 'system', ['administrator'], ['sync.read', 'sync.create', 'sync.update'], ['admin.sync.*'], 230),
-            $this->item('system_update', 'System Update', 'bi-arrow-repeat', 'admin.system.update', 'maintenance', 'system', ['administrator'], ['system.update'], ['admin.system.*'], 231),
+            $this->item('system_update', 'System Update', 'bi-arrow-repeat', 'admin.system.update', 'core', 'system', ['administrator'], ['system.update'], ['admin.system.*'], 231),
             $this->item('database_backup', 'Data Backup', 'bi-database-down', 'admin.backup.index', 'maintenance', 'system', ['administrator'], ['backup.read', 'backup.create'], ['admin.backup.*'], 232),
         ];
     }
