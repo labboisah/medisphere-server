@@ -7,16 +7,25 @@ use Tests\TestCase;
 
 class UpdateServiceTest extends TestCase
 {
-    public function test_update_steps_use_existing_executables_and_artisan_commands(): void
+    public function test_update_steps_install_composer_before_running_migrations_and_release_actions(): void
     {
-        $steps = app(UpdateService::class)->updateSteps();
+        $service = app(UpdateService::class);
+        $manifest = $service->manifestFromJson(json_encode([
+            'artisan_commands' => [[
+                'command' => 'catalogue:publish',
+                'arguments' => ['--product=MEDISPHERE'],
+            ]],
+            'seeders' => ['Database\\Seeders\\ModulePermissionSeeder'],
+        ], JSON_THROW_ON_ERROR));
+        $steps = $service->stepsForManifest($manifest);
 
-        $this->assertCount(4, $steps);
-        $this->assertSame(['pull', 'origin', 'main'], array_slice($steps[0]['command'], 1));
-        $this->assertStringNotContainsString('C:\\var\\bin\\git', $steps[0]['command'][0]);
-        $this->assertSame(['install', '--no-interaction'], array_slice($steps[1]['command'], 1));
+        $this->assertCount(6, $steps);
+        $this->assertSame(['merge', '--ff-only', 'refs/remotes/origin/main'], array_slice($steps[0]['command'], 1));
+        $this->assertSame(['install', '--no-interaction', '--prefer-dist', '--optimize-autoloader'], array_slice($steps[1]['command'], 1));
         $this->assertSame(['artisan', 'migrate', '--force'], array_slice($steps[2]['command'], 1));
-        $this->assertSame(['artisan', 'optimize:clear'], array_slice($steps[3]['command'], 1));
+        $this->assertSame(['artisan', 'catalogue:publish', '--product=MEDISPHERE'], array_slice($steps[3]['command'], 1));
+        $this->assertSame(['artisan', 'db:seed', '--class=Database\\Seeders\\ModulePermissionSeeder', '--force'], array_slice($steps[4]['command'], 1));
+        $this->assertSame(['artisan', 'optimize:clear'], array_slice($steps[5]['command'], 1));
     }
 
     public function test_update_stops_after_first_failed_step(): void
@@ -24,7 +33,7 @@ class UpdateServiceTest extends TestCase
         $service = app(UpdateService::class);
         $executed = [];
 
-        $result = $service->update(function (array $step) use (&$executed) {
+        $result = $service->update(executor: function (array $step) use (&$executed) {
             $executed[] = $step['title'];
 
             return [
@@ -34,8 +43,36 @@ class UpdateServiceTest extends TestCase
         });
 
         $this->assertFalse($result['success']);
-        $this->assertCount(2, $result['results']);
-        $this->assertSame(50, $result['results'][1]['progress']);
-        $this->assertSame(['Pulling latest update...', 'Installing composer packages...'], $executed);
+        $this->assertCount(3, $result['results']);
+        $this->assertSame([
+            'Enable maintenance mode',
+            'Pull latest code from origin/main',
+            'Restore server availability',
+        ], $executed);
+    }
+
+    public function test_update_manifest_rejects_shell_commands_and_non_product_seeders(): void
+    {
+        $service = app(UpdateService::class);
+
+        try {
+            $service->manifestFromJson(json_encode([
+                'artisan_commands' => [['command' => 'migrate && whoami']],
+                'seeders' => ['Database\\Seeders\\ExampleSeeder'],
+            ], JSON_THROW_ON_ERROR));
+            $this->fail('A shell command should not be accepted as an Artisan command.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('valid command name', $exception->getMessage());
+        }
+
+        try {
+            $service->manifestFromJson(json_encode([
+                'artisan_commands' => [],
+                'seeders' => ['App\\Seeders\\ExampleSeeder'],
+            ], JSON_THROW_ON_ERROR));
+            $this->fail('Only fully qualified Database\\Seeders classes should be accepted.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Database\\Seeders', $exception->getMessage());
+        }
     }
 }

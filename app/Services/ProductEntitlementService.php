@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\EntitlementLimitProvider;
+use App\Contracts\ModuleEntitlementProvider;
 use App\Models\Module;
 use App\Models\Permission;
 use Illuminate\Support\Carbon;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 use KernelBridge\LicensingClient\Models\LicenseState;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
 
-final class ProductEntitlementService implements EntitlementLimitProvider
+final class ProductEntitlementService implements EntitlementLimitProvider, ModuleEntitlementProvider
 {
     public function __construct(private readonly LicenseCacheService $cache) {}
 

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\ModuleEntitlementProvider;
 use App\Services\OperationalHealthSource;
+use App\Services\OperationalSyncConnector;
 use App\Services\OperationalSyncLicenseProof;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -60,5 +62,41 @@ final class OperationalSyncConnectorTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('paused until pending enrollment');
         app(\App\Services\OperationalSyncConnector::class)->deliver();
+    }
+
+    public function test_business_data_is_not_published_or_delivered_without_plan_grants(): void
+    {
+        $this->mock(ModuleEntitlementProvider::class)
+            ->shouldReceive('moduleEnabled')
+            ->with('pharmacy')
+            ->twice()
+            ->andReturn(false);
+        Http::fake();
+
+        $connector = app(OperationalSyncConnector::class);
+
+        $this->assertSame(0, $connector->publishBusinessData());
+        $this->assertSame('disabled', $connector->deliverBusiness());
+        Http::assertNothingSent();
+    }
+
+    public function test_business_data_is_not_published_or_delivered_without_sync_grant(): void
+    {
+        $entitlements = $this->mock(ModuleEntitlementProvider::class);
+        $entitlements->shouldReceive('moduleEnabled')
+            ->with('pharmacy')
+            ->twice()
+            ->andReturn(true);
+        $entitlements->shouldReceive('moduleEnabled')
+            ->with('synchronization')
+            ->twice()
+            ->andReturn(false);
+        Http::fake();
+
+        $connector = app(OperationalSyncConnector::class);
+
+        $this->assertSame(0, $connector->publishBusinessData());
+        $this->assertSame('disabled', $connector->deliverBusiness());
+        Http::assertNothingSent();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\EntitlementLimitProvider;
+use App\Contracts\ModuleEntitlementProvider;
 use App\Services\ProductEntitlementService;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Routing\Route;
@@ -23,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(EntitlementLimitProvider::class, ProductEntitlementService::class);
+        $this->app->bind(ModuleEntitlementProvider::class, ProductEntitlementService::class);
     }
 
     /**
