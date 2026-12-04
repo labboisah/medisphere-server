@@ -2,11 +2,14 @@ import './bootstrap';
 
 import Alpine from 'alpinejs';
 
-window.Alpine = window.Alpine || Alpine;
+const hasLivewireScript = Array.from(document.scripts).some((script) =>
+    /\/livewire\/livewire(?:\.min)?\.js(?:\?|$)/.test(script.src),
+);
 
-if (!window.__medisphereModernAlpineStarted) {
+if (!window.Livewire && !hasLivewireScript && !window.__medisphereModernAlpineStarted) {
     window.__medisphereModernAlpineStarted = true;
-    Alpine.start();
+    window.Alpine = window.Alpine || Alpine;
+    window.Alpine.start();
 }
 
 window.medisphereToast = (message, type = 'success') => {
