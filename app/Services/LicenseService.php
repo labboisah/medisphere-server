@@ -69,8 +69,13 @@ class LicenseService
 
     public function routeEnabled(?string $name, ?string $path = null): bool
     {
+        return $this->routeEnabledUsing($name, $path, fn (?string $module): bool => $this->moduleEnabled($module));
+    }
+
+    public function routeEnabledUsing(?string $name, ?string $path, callable $moduleEnabled): bool
+    {
         if ($path && str_starts_with(ltrim($path, '/'), 'api/v1/sync')) {
-            return $this->moduleEnabled('synchronization');
+            return $moduleEnabled('synchronization');
         }
         foreach (config('installation_routes', []) as $pattern => $requirements) {
             if (! $name || ! \Illuminate\Support\Str::is($pattern, $name)) {
@@ -79,7 +84,7 @@ class LicenseService
             foreach ($requirements as $requirement) {
                 $allowed = false;
                 foreach (explode('|', $requirement) as $module) {
-                    $allowed = $allowed || $this->moduleEnabled($module);
+                    $allowed = $allowed || $moduleEnabled($module);
                 }
                 if (! $allowed) {
                     return false;
@@ -117,9 +122,7 @@ class LicenseService
             return true;
         }
 
-        $enabledModules = $this->enabledModules();
-
-        return in_array($module, $enabledModules, true);
+        return in_array($module, $this->enabledModules(), true);
     }
 
     private function allKnownModules(array $extraModules = []): array
@@ -143,18 +146,27 @@ class LicenseService
             ->all();
     }
 
-    public function userHasModuleAccess(User $user, ?string $module): bool
+    public function userHasModuleAccess(User $user, ?string $module, ?bool $moduleEnabled = null): bool
     {
         if ($module === null || $module === '') {
             return true;
         }
 
-        if (! $this->moduleEnabled($module)) {
+        if (! ($moduleEnabled ?? $this->moduleEnabled($module))) {
             return false;
         }
 
         if ($user->hasRole('administrator')) {
             return true;
+        }
+
+        if ($user->relationLoaded('moduleAccess')) {
+            $now = now();
+
+            return $user->moduleAccess->contains(fn ($access): bool => $access->license_module === $module
+                && $access->is_active
+                && (! $access->starts_at || $access->starts_at->lte($now))
+                && (! $access->expires_at || $access->expires_at->gte($now)));
         }
 
         if (! Schema::hasTable('module_user_access')) {

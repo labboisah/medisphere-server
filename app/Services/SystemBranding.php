@@ -10,7 +10,16 @@ class SystemBranding
 {
     public function settings(): ?SystemSetting
     {
-        return Schema::hasTable('system_settings') ? SystemSetting::find(1) : null;
+        $request = request();
+        $cacheKey = 'medisphere.system_branding.settings';
+        if ($request->attributes->has($cacheKey)) {
+            return $request->attributes->get($cacheKey);
+        }
+
+        $settings = Schema::hasTable('system_settings') ? SystemSetting::find(1) : null;
+        $request->attributes->set($cacheKey, $settings);
+
+        return $settings;
     }
 
     public function logoUrl(): string

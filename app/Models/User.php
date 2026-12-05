@@ -156,7 +156,7 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->roles()->whereIn('name', $roles)->exists();
+        return $this->hasAssignedRole($roles);
     }
 
     /**
@@ -165,6 +165,15 @@ class User extends Authenticatable
     public function hasAnyRole(array $roles): bool
     {
         return $this->hasRole($roles);
+    }
+
+    private function hasAssignedRole(array $roles): bool
+    {
+        if ($this->relationLoaded('roles')) {
+            return $this->roles->contains(fn (Role $assignedRole): bool => in_array($assignedRole->name, $roles, true));
+        }
+
+        return $this->roles()->whereIn('name', $roles)->exists();
     }
 
     public function isDepartmentHead(): bool
@@ -176,7 +185,7 @@ class User extends Authenticatable
 
         if (! $this->department_id || ! $this->department) return false;
         $specificRole = 'head_of_'.\Illuminate\Support\Str::slug($this->department->name, '_');
-        return $this->roles()->whereIn('name', ['head_of_department', $specificRole])->exists();
+        return $this->hasAssignedRole(['head_of_department', $specificRole]);
     }
 
     /**

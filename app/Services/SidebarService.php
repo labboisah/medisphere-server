@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Schema;
 
 class SidebarService
 {
+    private array $moduleEnabledCache = [];
+    private array $routeEnabledCache = [];
+    private array $moduleAccessCache = [];
+
     public function __construct(private readonly LicenseService $license)
     {
     }
@@ -18,6 +22,26 @@ class SidebarService
     {
         if (! $user || ! Schema::hasTable('modules')) {
             return [];
+        }
+
+        $relations = [];
+        if (Schema::hasTable('roles') && Schema::hasTable('role_user')) {
+            $relations[] = 'roles';
+            if (Schema::hasTable('permissions') && Schema::hasTable('role_permission')) {
+                $relations[] = 'roles.permissions';
+            }
+        }
+        if (Schema::hasTable('temporary_permissions') && Schema::hasTable('permissions')) {
+            $relations[] = 'temporaryPermissions.permission';
+        }
+        if (Schema::hasTable('module_user_access')) {
+            $relations[] = 'moduleAccess';
+        }
+        if ($user->getAttribute('department_id')) {
+            $relations[] = 'department';
+        }
+        if ($relations !== []) {
+            $user->loadMissing($relations);
         }
 
         $groupConfig = collect(config('sidebar.groups', []))->sortBy('sort');
@@ -51,7 +75,7 @@ class SidebarService
 
     public function canShowActivities(User $user): bool
     {
-        return $this->license->userHasModuleAccess($user, 'reports')
+        return $this->userHasModuleAccess($user, 'reports')
             && ($user->hasRole('administrator') || $user->hasPermission('activity.read'));
     }
 
@@ -59,18 +83,20 @@ class SidebarService
     {
         if ($module->name === 'system_update') {
             return $user->hasRole('administrator')
-                && $this->license->routeEnabled($module->route)
+                && $this->routeEnabled($module->route)
                 && $this->routeCanBeGenerated($module->route);
         }
 
         $finance = app(PackageFinanceAccess::class);
         if ($finance->matches($module->route)) {
-            return $finance->allows($user) && str_starts_with($module->route, 'admin.') && $this->routeCanBeGenerated($module->route);
+            return $finance->allows($user, $this->moduleEnabled('finance'))
+                && str_starts_with($module->route, 'admin.')
+                && $this->routeCanBeGenerated($module->route);
         }
 
         if ($module->name === 'pharmacy_services') {
             return \App\Models\PharmacyService::canManage($user)
-                && $this->license->moduleEnabled('pharmacy') && $this->routeCanBeGenerated($module->route);
+                && $this->moduleEnabled('pharmacy') && $this->routeCanBeGenerated($module->route);
         }
 
         if (in_array($module->name, ['pharmacy_medicines', 'pharmacy_stock', 'pharmacy_stock_reconciliation', 'pharmacy_batches', 'pharmacy_expiry_alerts', 'pharmacy_finance_report'], true)) {
@@ -86,10 +112,10 @@ class SidebarService
 
         if ($module->name === 'department_users') {
             return $user->department_id && $user->hasRole('head_of_department')
-                && $this->license->moduleEnabled('access_control') && $this->routeCanBeGenerated($module->route);
+                && $this->moduleEnabled('access_control') && $this->routeCanBeGenerated($module->route);
         }
 
-        if (! $this->license->routeEnabled($module->route) || ! $this->license->userHasModuleAccess($user, $module->license_module)) {
+        if (! $this->routeEnabled($module->route) || ! $this->userHasModuleAccess($user, $module->license_module)) {
             return false;
         }
 
@@ -157,6 +183,51 @@ class SidebarService
         }
 
         return Route::getRoutes()->getByName($route)?->parameterNames() === [];
+    }
+
+    private function moduleEnabled(?string $module): bool
+    {
+        if ($module === null || $module === '') {
+            return true;
+        }
+
+        if (! array_key_exists($module, $this->moduleEnabledCache)) {
+            $this->moduleEnabledCache[$module] = $this->license->moduleEnabled($module);
+        }
+
+        return $this->moduleEnabledCache[$module];
+    }
+
+    private function routeEnabled(?string $route): bool
+    {
+        $key = $route ?? '';
+        if (! array_key_exists($key, $this->routeEnabledCache)) {
+            $this->routeEnabledCache[$key] = $this->license->routeEnabledUsing(
+                $route,
+                null,
+                fn (?string $module): bool => $this->moduleEnabled($module),
+            );
+        }
+
+        return $this->routeEnabledCache[$key];
+    }
+
+    private function userHasModuleAccess(User $user, ?string $module): bool
+    {
+        if ($module === null || $module === '') {
+            return true;
+        }
+
+        $key = $user->getKey().':'.$module;
+        if (! array_key_exists($key, $this->moduleAccessCache)) {
+            $this->moduleAccessCache[$key] = $this->license->userHasModuleAccess(
+                $user,
+                $module,
+                $this->moduleEnabled($module),
+            );
+        }
+
+        return $this->moduleAccessCache[$key];
     }
 
     private function departmentRules(): array

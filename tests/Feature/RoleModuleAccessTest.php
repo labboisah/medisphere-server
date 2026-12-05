@@ -13,6 +13,7 @@ use App\Services\SidebarService;
 use Database\Seeders\PlanUsageSeeder;
 use Database\Seeders\SystemUpdateSeeder;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -91,6 +92,7 @@ class RoleModuleAccessTest extends TestCase
         $this->partialMock(LicenseService::class, function ($mock) {
             $mock->shouldReceive('moduleEnabled')->andReturnUsing(fn ($module) => $module === 'pharmacy');
             $mock->shouldReceive('routeEnabled')->andReturn(true);
+            $mock->shouldReceive('routeEnabledUsing')->andReturn(true);
         });
     }
 
@@ -118,6 +120,33 @@ class RoleModuleAccessTest extends TestCase
         $this->assertFalse($license->userHasModuleAccess($user, 'finance'));
         app(RoleModuleAccess::class)->grantMissing($user);
         $this->assertSame(1, $user->moduleAccess()->count());
+    }
+
+    public function test_sidebar_role_checks_reuse_eager_loaded_roles(): void
+    {
+        $user = $this->technician()->load('roles');
+
+        DB::enableQueryLog();
+        $this->assertTrue($user->hasRole('pharmacy_technician'));
+        $this->assertTrue($user->hasAnyRole(['pharmacist', 'pharmacy_technician']));
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertCount(0, $queries);
+    }
+
+    public function test_module_access_checks_reuse_eager_loaded_grants(): void
+    {
+        $user = $this->technician();
+        app(RoleModuleAccess::class)->grantMissing($user);
+        $user->load(['roles', 'moduleAccess']);
+
+        DB::enableQueryLog();
+        $this->assertTrue(app(LicenseService::class)->userHasModuleAccess($user, 'pharmacy'));
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertCount(0, $queries);
     }
 
     public function test_a_plan_module_grant_does_not_grant_user_role_access(): void
@@ -224,6 +253,8 @@ class RoleModuleAccessTest extends TestCase
 
         $groups = collect($sidebar->groupsFor($user))->keyBy('key');
 
+        $this->assertTrue($user->relationLoaded('roles'));
+        $this->assertTrue($user->relationLoaded('moduleAccess'));
         $this->assertSame(['accountant.bills.index'], $groups['billing']['items']->pluck('route')->all());
         $this->assertSame(['accountant.payments.index'], $groups['payments_finance']['items']->pluck('route')->all());
     }

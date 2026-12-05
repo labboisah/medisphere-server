@@ -12,9 +12,11 @@ final class PackageFinanceAccess
         return $route && Str::is(['admin.expenses.*', 'admin.revenues.*', 'admin.expense-categories.*', 'admin.revenue-categories.*', 'finance.expenses.*', 'finance.revenues.*', 'medical-director.expenses.*', 'medical-director.revenues.*'], $route);
     }
 
-    public function allows(?User $user): bool
+    public function allows(?User $user, ?bool $financeEnabled = null): bool
     {
-        return $user && $user->hasRole('administrator') && app(LicenseService::class)->moduleEnabled('finance');
+        return $user
+            && $user->hasRole('administrator')
+            && ($financeEnabled ?? app(LicenseService::class)->moduleEnabled('finance'));
     }
 
     public function authorize(): void

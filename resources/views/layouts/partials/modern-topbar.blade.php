@@ -1,3 +1,5 @@
+@php($canViewReports = app(\App\Services\LicenseService::class)->moduleEnabled('reports'))
+
 <header class="sticky top-0 z-20 border-b border-med-line bg-white/90 backdrop-blur">
     <div class="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div class="flex min-w-0 items-center gap-3">
@@ -15,7 +17,7 @@
         </div>
 
         <div class="flex items-center gap-3">
-            @if(app(\App\Services\LicenseService::class)->moduleEnabled('reports'))
+            @if($canViewReports)
             <a href="{{ route('reports.my-activities.index') }}" class="mf-focus hidden rounded-md border border-med-line bg-white px-3 py-2 text-sm font-medium text-med-muted hover:text-med-primary sm:inline-flex">
                 My Activities
             </a>
@@ -33,7 +35,7 @@
                      @click.outside="open = false"
                      class="absolute right-0 mt-2 w-56 rounded-md border border-med-line bg-white py-2 shadow-panel">
                     <a href="{{ route('profile.edit') }}" class="block px-4 py-2 text-sm text-med-muted hover:bg-med-canvas hover:text-med-primary">Profile</a>
-                    @if(app(\App\Services\LicenseService::class)->moduleEnabled('reports'))
+                    @if($canViewReports)
                     <a href="{{ route('reports.my-activities.index') }}" class="block px-4 py-2 text-sm text-med-muted hover:bg-med-canvas hover:text-med-primary">My Activities</a>
                     @endif
                     <div class="my-2 border-t border-med-line"></div>
