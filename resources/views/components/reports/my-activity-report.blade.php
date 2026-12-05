@@ -14,247 +14,197 @@
     })->implode(' ');
 @endphp
 
-<div>
-    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="h3 mb-1">My Activities</h1>
-            <p class="text-muted mb-0">Review activities recorded under your user account.</p>
-        </div>
+<x-ui.page title="My Activities" subtitle="Review activities recorded under your user account.">
+    <x-slot:actions>
+        <x-ui.button type="button" variant="secondary" onclick="window.print()">
+            <i class="bi bi-printer" aria-hidden="true"></i>
+            Print
+        </x-ui.button>
+        <a href="{{ $pdfUrl }}" class="inline-flex items-center justify-center gap-2 rounded-md border border-med-danger bg-med-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700">
+            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+            PDF
+        </a>
+    </x-slot:actions>
 
-        <div class="btn-group">
-            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
-                <i class="bi bi-printer me-1"></i>
-                Print
-            </button>
-
-            <a class="btn btn-danger" href="{{ $pdfUrl }}">
-                <i class="bi bi-file-earmark-pdf me-1"></i>
-                PDF
-            </a>
-        </div>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <article class="rounded-md border border-med-line bg-white p-5 shadow-sm">
+            <p class="text-sm font-medium text-med-muted">User</p>
+            <p class="mt-2 text-lg font-semibold text-med-ink">{{ $user->name }}</p>
+        </article>
+        <article class="rounded-md border border-med-line bg-white p-5 shadow-sm">
+            <p class="text-sm font-medium text-med-muted">Total Activities</p>
+            <p class="mt-2 text-2xl font-bold text-med-primary">{{ number_format($summary['total']) }}</p>
+        </article>
+        <article class="rounded-md border border-med-line bg-white p-5 shadow-sm">
+            <p class="text-sm font-medium text-med-muted">Activity Types</p>
+            <p class="mt-2 text-2xl font-bold text-med-info">{{ number_format($summary['activity_types']) }}</p>
+        </article>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="border rounded p-3 bg-white h-100">
-                <p class="text-muted small mb-1">User</p>
-                <h5 class="mb-0">{{ $user->name }}</h5>
-            </div>
-        </div>
+    <x-ui.card title="Filters" subtitle="Narrow the report by activity, date, or today’s work.">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 xl:items-end">
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium text-med-ink">Activity Type</span>
+                <select class="mf-focus block w-full rounded-md border border-med-line bg-white px-3 py-2.5 text-sm text-med-ink shadow-sm" wire:model.live="activityType">
+                    <option value="">All Activities</option>
+                    @foreach($activityTypes as $activityTypeOption)
+                        <option value="{{ $activityTypeOption['key'] }}">{{ $activityTypeOption['label'] }}</option>
+                    @endforeach
+                </select>
+            </label>
 
-        <div class="col-md-4">
-            <div class="border rounded p-3 bg-white h-100">
-                <p class="text-muted small mb-1">Total Activities</p>
-                <h4 class="text-success mb-0">{{ number_format($summary['total']) }}</h4>
-            </div>
-        </div>
+            <label class="flex items-center gap-2 pb-2 text-sm font-medium text-med-ink">
+                <input class="mf-focus h-4 w-4 rounded border-med-line text-med-primary" type="checkbox" wire:model.live="todayOnly">
+                Today
+            </label>
 
-        <div class="col-md-4">
-            <div class="border rounded p-3 bg-white h-100">
-                <p class="text-muted small mb-1">Activity Types</p>
-                <h4 class="text-primary mb-0">{{ number_format($summary['activity_types']) }}</h4>
-            </div>
-        </div>
-    </div>
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium text-med-ink">From</span>
+                <input type="date" class="mf-focus block w-full rounded-md border border-med-line bg-white px-3 py-2.5 text-sm text-med-ink shadow-sm disabled:bg-med-canvas" wire:model.live="dateFrom" @disabled($todayOnly)>
+            </label>
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">Filters</h5>
-        </div>
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium text-med-ink">To</span>
+                <input type="date" class="mf-focus block w-full rounded-md border border-med-line bg-white px-3 py-2.5 text-sm text-med-ink shadow-sm disabled:bg-med-canvas" wire:model.live="dateTo" @disabled($todayOnly)>
+            </label>
 
-        <div class="card-body">
-            <div class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label">Activity Type</label>
-                    <select class="form-select" wire:model.live="activityType">
-                        <option value="">All Activities</option>
-                        @foreach($activityTypes as $activityTypeOption)
-                            <option value="{{ $activityTypeOption['key'] }}">{{ $activityTypeOption['label'] }}</option>
+            <x-ui.button type="button" variant="secondary" class="w-full" wire:click="resetFilters">
+                <i class="bi bi-x-circle" aria-hidden="true"></i>
+                Clear filters
+            </x-ui.button>
+        </div>
+    </x-ui.card>
+
+    <div class="grid gap-5 xl:grid-cols-2">
+        <x-ui.card title="{{ $chartPayload['title'] }}" subtitle="Distribution across the selected period.">
+            <label class="mb-5 flex items-center justify-end gap-2 text-sm font-medium text-med-muted">
+                <span>Chart style</span>
+                <select class="mf-focus rounded-md border border-med-line bg-white px-3 py-2 text-sm text-med-ink" wire:model.live="chartType">
+                    <option value="bar">Bar</option>
+                    <option value="doughnut">Doughnut</option>
+                    <option value="line">Line</option>
+                </select>
+            </label>
+
+            @if($chartValues->isEmpty())
+                <div class="rounded-md border border-dashed border-med-line bg-med-canvas px-4 py-12 text-center text-sm text-med-muted">No chart data for the selected filters.</div>
+            @elseif($chartType === 'doughnut')
+                @php
+                    $segments = [];
+                    foreach ($chartValues as $index => $value) {
+                        $start = $currentOffset;
+                        $size = ($value / $chartTotal) * 100;
+                        $currentOffset += $size;
+                        $segments[] = $chartColors[$index % count($chartColors)] . ' ' . $start . '% ' . $currentOffset . '%';
+                    }
+                @endphp
+
+                <div class="flex flex-col items-center gap-5">
+                    <div class="h-48 w-48 rounded-full" role="img" aria-label="{{ $chartPayload['title'] }}" style="background: conic-gradient({{ implode(', ', $segments) }});"></div>
+                    <div class="w-full space-y-2">
+                        @foreach($chartLabels as $index => $label)
+                            <div class="flex items-center justify-between gap-3 text-sm">
+                                <span class="flex items-center gap-2 text-med-ink">
+                                    <span class="h-3 w-3 shrink-0 rounded-sm" style="background: {{ $chartColors[$index % count($chartColors)] }}"></span>
+                                    {{ $label }}
+                                </span>
+                                <strong class="text-med-ink">{{ number_format($chartValues[$index]) }}</strong>
+                            </div>
                         @endforeach
-                    </select>
-                </div>
-
-                <div class="col-md-2">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="myActivityTodayOnly" wire:model.live="todayOnly">
-                        <label class="form-check-label" for="myActivityTodayOnly">Today</label>
                     </div>
                 </div>
-
-                <div class="col-md-2">
-                    <label class="form-label">From</label>
-                    <input type="date" class="form-control" wire:model.live="dateFrom" @disabled($todayOnly)>
-                </div>
-
-                <div class="col-md-2">
-                    <label class="form-label">To</label>
-                    <input type="date" class="form-control" wire:model.live="dateTo" @disabled($todayOnly)>
-                </div>
-
-                <div class="col-md-2">
-                    <button type="button" class="btn btn-outline-secondary w-100" wire:click="resetFilters">
-                        <i class="bi bi-x-circle me-1"></i>
-                        Clear
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row g-4">
-        <div class="col-lg-5">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-light d-flex flex-wrap gap-3 justify-content-between align-items-center">
-                    <h5 class="mb-0">{{ $chartPayload['title'] }}</h5>
-
-                    <select class="form-select form-select-sm w-auto" wire:model.live="chartType">
-                        <option value="bar">Bar</option>
-                        <option value="doughnut">Doughnut</option>
-                        <option value="line">Line</option>
-                    </select>
-                </div>
-
-                <div class="card-body">
-                    @if($chartValues->isEmpty())
-                        <div class="text-center text-muted py-5">No chart data for the selected filters.</div>
-                    @elseif($chartType === 'doughnut')
+            @elseif($chartType === 'line')
+                <svg viewBox="0 0 300 130" class="w-full" role="img" aria-label="{{ $chartPayload['title'] }}">
+                    <line x1="10" y1="110" x2="290" y2="110" stroke="#d1d5db" />
+                    <line x1="10" y1="20" x2="10" y2="110" stroke="#d1d5db" />
+                    <polyline points="{{ $linePoints }}" fill="none" stroke="#198754" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                    @foreach($chartValues as $index => $value)
                         @php
-                            $segments = [];
-                            foreach ($chartValues as $index => $value) {
-                                $start = $currentOffset;
-                                $size = ($value / $chartTotal) * 100;
-                                $currentOffset += $size;
-                                $segments[] = $chartColors[$index % count($chartColors)] . ' ' . $start . '% ' . $currentOffset . '%';
-                            }
+                            $count = max($chartValues->count() - 1, 1);
+                            $x = 10 + (($index / $count) * 280);
+                            $y = 110 - (($value / $maxChartValue) * 90);
                         @endphp
-
-                        <div class="d-flex flex-column align-items-center gap-3">
-                            <div style="width: 200px; height: 200px; border-radius: 50%; background: conic-gradient({{ implode(', ', $segments) }});"></div>
-
-                            <div class="w-100">
-                                @foreach($chartLabels as $index => $label)
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <span><span class="d-inline-block rounded me-2" style="width: 12px; height: 12px; background: {{ $chartColors[$index % count($chartColors)] }}"></span>{{ $label }}</span>
-                                        <strong>{{ number_format($chartValues[$index]) }}</strong>
-                                    </div>
-                                @endforeach
+                        <circle cx="{{ $x }}" cy="{{ $y }}" r="4" fill="#0d6efd" />
+                    @endforeach
+                </svg>
+                <div class="mt-4 space-y-2">
+                    @foreach($chartLabels as $index => $label)
+                        <div class="flex justify-between gap-3 text-sm text-med-muted">
+                            <span>{{ $label }}</span>
+                            <strong class="text-med-ink">{{ number_format($chartValues[$index]) }}</strong>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="space-y-5">
+                    @foreach($chartLabels as $index => $label)
+                        @php $width = max(4, ($chartValues[$index] / $maxChartValue) * 100); @endphp
+                        <div>
+                            <div class="mb-2 flex justify-between gap-3 text-sm">
+                                <span class="text-med-ink">{{ $label }}</span>
+                                <strong class="text-med-ink">{{ number_format($chartValues[$index]) }}</strong>
+                            </div>
+                            <div class="h-3 overflow-hidden rounded-full bg-med-canvas">
+                                <div class="h-full rounded-full" style="width: {{ $width }}%; background: {{ $chartColors[$index % count($chartColors)] }}"></div>
                             </div>
                         </div>
-                    @elseif($chartType === 'line')
-                        <svg viewBox="0 0 300 130" class="w-100" role="img" aria-label="{{ $chartPayload['title'] }}">
-                            <line x1="10" y1="110" x2="290" y2="110" stroke="#dee2e6" />
-                            <line x1="10" y1="20" x2="10" y2="110" stroke="#dee2e6" />
-                            <polyline points="{{ $linePoints }}" fill="none" stroke="#198754" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-                            @foreach($chartValues as $index => $value)
-                                @php
-                                    $count = max($chartValues->count() - 1, 1);
-                                    $x = 10 + (($index / $count) * 280);
-                                    $y = 110 - (($value / $maxChartValue) * 90);
-                                @endphp
-                                <circle cx="{{ $x }}" cy="{{ $y }}" r="4" fill="#0d6efd" />
-                            @endforeach
-                        </svg>
-
-                        <div class="row g-2 mt-3">
-                            @foreach($chartLabels as $index => $label)
-                                <div class="col-md-12 d-flex justify-content-between small">
-                                    <span>{{ $label }}</span>
-                                    <strong>{{ number_format($chartValues[$index]) }}</strong>
-                                </div>
-                            @endforeach
-                        </div>
-                    @else
-                        <div class="d-grid gap-3">
-                            @foreach($chartLabels as $index => $label)
-                                @php $width = max(4, ($chartValues[$index] / $maxChartValue) * 100); @endphp
-                                <div>
-                                    <div class="d-flex justify-content-between small mb-1">
-                                        <span>{{ $label }}</span>
-                                        <strong>{{ number_format($chartValues[$index]) }}</strong>
-                                    </div>
-                                    <div class="progress" style="height: 18px;">
-                                        <div class="progress-bar" style="width: {{ $width }}%; background: {{ $chartColors[$index % count($chartColors)] }}"></div>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
+                    @endforeach
                 </div>
-            </div>
-        </div>
+            @endif
+        </x-ui.card>
 
-        <div class="col-lg-7">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-light">
-                    <h5 class="mb-0">Activity Breakdown</h5>
-                </div>
-
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Activity</th>
-                                    <th class="text-end">Count</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($typeBreakdown as $row)
-                                    <tr>
-                                        <td>{{ $row->label }}</td>
-                                        <td class="text-end fw-bold">{{ number_format($row->count) }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="2" class="text-center text-muted py-4">No activity found.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-12">
-            <div class="card shadow-sm">
-                <div class="card-header bg-light">
-                    <h5 class="mb-0">Activity Details</h5>
-                </div>
-
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Activity</th>
-                                    <th>Details</th>
-                                    <th>Date</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($activities as $activity)
-                                    <tr>
-                                        <td>{{ $activity->activity_label }}</td>
-                                        <td>{{ $activity->subject ?? 'Record #' . $activity->id }}</td>
-                                        <td>{{ \Carbon\Carbon::parse($activity->occurred_at)->format('M d, Y H:i') }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-center text-muted py-4">No activities found for the selected period.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                @if($activities->hasPages())
-                    <div class="card-footer">
-                        {{ $activities->links() }}
-                    </div>
-                @endif
-            </div>
-        </div>
+        <x-ui.card title="Activity Breakdown" subtitle="Recorded activity totals by type.">
+            <x-ui.table>
+                <thead class="bg-med-canvas text-left text-xs font-semibold uppercase tracking-wide text-med-muted">
+                    <tr>
+                        <th class="px-4 py-3">Activity</th>
+                        <th class="px-4 py-3 text-right">Count</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-med-line bg-white">
+                    @forelse($typeBreakdown as $row)
+                        <tr>
+                            <td class="px-4 py-3 font-medium text-med-ink">{{ $row->label }}</td>
+                            <td class="px-4 py-3 text-right font-semibold text-med-ink">{{ number_format($row->count) }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="2" class="px-4 py-8 text-center text-sm text-med-muted">No activity found.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </x-ui.table>
+        </x-ui.card>
     </div>
-</div>
+
+    <x-ui.card title="Activity Details" subtitle="The latest 15 matching activities on this page.">
+        <x-ui.table>
+            <thead class="bg-med-canvas text-left text-xs font-semibold uppercase tracking-wide text-med-muted">
+                <tr>
+                    <th class="px-4 py-3">Activity</th>
+                    <th class="px-4 py-3">Details</th>
+                    <th class="px-4 py-3">Date</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-med-line bg-white">
+                @forelse($activities as $activity)
+                    <tr>
+                        <td class="px-4 py-3 font-medium text-med-ink">{{ $activity->activity_label }}</td>
+                        <td class="px-4 py-3 text-med-muted">{{ $activity->subject ?? 'Record #' . $activity->id }}</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-med-muted">{{ \Carbon\Carbon::parse($activity->occurred_at)->format('M d, Y H:i') }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3" class="px-4 py-10 text-center text-sm text-med-muted">No activities found for the selected period.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </x-ui.table>
+
+        @if($activities->hasPages())
+            <div class="mt-5 border-t border-med-line pt-4">
+                {{ $activities->links() }}
+            </div>
+        @endif
+    </x-ui.card>
+</x-ui.page>

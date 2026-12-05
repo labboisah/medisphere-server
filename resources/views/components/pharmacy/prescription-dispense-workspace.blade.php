@@ -102,7 +102,7 @@
 
     <style>
         .thermal-receipt, .print-prescription { font-family: monospace; color: #000; }
-        .thermal-receipt { width: 72mm; max-width: 72mm; font-size: 13.5px; line-height: 1.25; }
+        .thermal-receipt { width: 72mm; max-width: 72mm; font-size: 16px; line-height: 1.25; }
         .thermal-receipt p { margin: 0 0 3px; }
         .thermal-receipt table, .print-prescription table { width: 100%; border-collapse: collapse; }
         .thermal-receipt td, .print-prescription th, .print-prescription td { padding: 3px; border-bottom: 1px solid #ddd; vertical-align: top; }
@@ -114,7 +114,7 @@
         @include('pharmacy.partials.thermal-printer')
         <script>
             function openPrintWindow(html, title, width = 420, height = 700, thermal = false) {
-                if (thermal) { printPharmacyReceipt(html); return; }
+                if (thermal) { printThermalReceipt(html); return; }
                 const printWindow = window.open('', '_blank', `width=${width},height=${height}`);
                 if (!printWindow) { alert('Please allow popups to print.'); return; }
                 printWindow.document.write('<html><head><title>' + title + '</title>');

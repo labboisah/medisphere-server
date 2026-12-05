@@ -38,7 +38,7 @@
                             </button>
                         </div>
                         <div class="col-md-6">
-                            <button onclick="printThermalReceipt()" class="btn btn-outline-secondary w-100">
+                            <button onclick="printAccountantThermalReceipt()" class="btn btn-outline-secondary w-100">
                                 <i class="bi bi-printer-fill"></i> Print Thermal Receipt
                             </button>
                         </div>
@@ -197,7 +197,7 @@
                             <h6 class="mb-0">Thermal Receipt Preview</h6>
                             <small class="text-white-50">Review before printing</small>
                         </div>
-                        <button type="button" onclick="printThermalReceipt()" class="btn btn-sm btn-light">
+                        <button type="button" onclick="printAccountantThermalReceipt()" class="btn btn-sm btn-light">
                             <i class="bi bi-printer-fill"></i> Print Thermal
                         </button>
                     </div>
@@ -360,8 +360,11 @@
     }
 
     @media screen {
-        .thermal-receipt {
+        .thermal-receipt,
+        .thermal-receipt-preview {
             font-family: monospace;
+            font-size: 16px;
+            line-height: 1.25;
         }
     }
 
@@ -393,30 +396,15 @@
 </style>
 
 <script>
-    function printThermalReceipt() {
+    function printAccountantThermalReceipt() {
         var template = document.getElementById('thermal-receipt-template');
         if (!template) {
             return alert('Thermal receipt template not found.');
         }
 
-        var newWindow = window.open('', '_blank', 'width=360,height=640');
-        if (!newWindow) {
-            return alert('Please allow popups to print the thermal receipt.');
-        }
-
-        newWindow.document.write('<html><head><title>Thermal Receipt</title>');
-        newWindow.document.write('<style>body{margin:8px;font-family:monospace;color:#000;} .divider{border-top:1px dashed #000;margin:8px 0;} table{width:100%;border-collapse:collapse;} td{padding:2px 0;} .text-right{text-align:right;}</style>');
-        newWindow.document.write('</head><body>');
-        newWindow.document.write(template.innerHTML);
-        newWindow.document.write('</body></html>');
-        newWindow.document.close();
-        newWindow.focus();
-
-        setTimeout(function() {
-            newWindow.print();
-            newWindow.close();
-        }, 300);
+        printThermalReceipt(template.innerHTML);
     }
 </script>
+@include('pharmacy.partials.thermal-printer')
 @endsection
 

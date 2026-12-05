@@ -16,7 +16,7 @@
     </x-ui.page>
 
     <div id="pharmacy-finance-receipt-print" class="hidden">@include('pharmacy.partials.combined-receipt')</div>
-    <style>.thermal-receipt{color:#000;font-family:monospace;font-size:13.5px;line-height:1.25;max-width:72mm;width:72mm}.thermal-receipt p{margin:0 0 3px}.thermal-receipt table{border-collapse:collapse;width:100%}.thermal-receipt td{padding:2px 0;vertical-align:top}.thermal-receipt .divider{border-top:1px dashed #000;margin:6px 0}.thermal-receipt .text-right{text-align:right}</style>
+    <style>.thermal-receipt{color:#000;font-family:monospace;font-size:16px;line-height:1.25;max-width:72mm;width:72mm}.thermal-receipt p{margin:0 0 3px}.thermal-receipt table{border-collapse:collapse;width:100%}.thermal-receipt td{padding:2px 0;vertical-align:top}.thermal-receipt .divider{border-top:1px dashed #000;margin:6px 0}.thermal-receipt .text-right{text-align:right}</style>
     @include('pharmacy.partials.thermal-printer')
-    <script>function printPharmacyFinanceReceipt(){var template=document.getElementById('pharmacy-finance-receipt-print');if(!template){return alert('Pharmacy receipt template not found.')}printPharmacyReceipt(template.innerHTML)}</script>
+    <script>function printPharmacyFinanceReceipt(){var template=document.getElementById('pharmacy-finance-receipt-print');if(!template){return alert('Pharmacy receipt template not found.')}printThermalReceipt(template.innerHTML)}</script>
 @endsection

@@ -185,7 +185,11 @@ class PharmacyServicesTest extends TestCase
             $mock->shouldReceive('canShowActivities')->andReturn(false);
         });
         $tx = $this->checkout([$this->serviceItem()]);
-        $this->get(route('pharmacy.receipts.show', $tx->payment))->assertOk()->assertSee('Wound dressing');
+        $this->get(route('pharmacy.receipts.show', $tx->payment))
+            ->assertOk()
+            ->assertSee('Wound dressing')
+            ->assertSee('function printThermalReceipt')
+            ->assertSee('font-size: 16px');
         $this->get(route('pharmacy.services.index'))->assertForbidden();
         $this->actingAs($this->user('administrator'));
         $this->get(route('pharmacy.receipts.show', $tx->payment))->assertForbidden();

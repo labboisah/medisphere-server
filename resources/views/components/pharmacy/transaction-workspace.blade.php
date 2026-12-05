@@ -116,11 +116,11 @@
             </div>
         </div>
 
-        <style>.thermal-receipt{font-family:monospace;color:#000;width:72mm;max-width:72mm;font-size:13.5px;line-height:1.25}.thermal-receipt p{margin:0 0 3px}.thermal-receipt table{width:100%;border-collapse:collapse}.thermal-receipt td{padding:2px 0;vertical-align:top}.thermal-receipt .divider{border-top:1px dashed #000;margin:6px 0}.thermal-receipt .text-right{text-align:right}</style>
+        <style>.thermal-receipt{font-family:monospace;color:#000;width:72mm;max-width:72mm;font-size:16px;line-height:1.25}.thermal-receipt p{margin:0 0 3px}.thermal-receipt table{width:100%;border-collapse:collapse}.thermal-receipt td{padding:2px 0;vertical-align:top}.thermal-receipt .divider{border-top:1px dashed #000;margin:6px 0}.thermal-receipt .text-right{text-align:right}</style>
         @push('scripts')
         @include('pharmacy.partials.thermal-printer')
             <script>
-                function printPharmacyThermalReceipt(){var template=document.getElementById('pharmacy-thermal-receipt');if(!template){return alert('Pharmacy receipt template not found.')}printPharmacyReceipt(template.innerHTML)}
+                function printPharmacyThermalReceipt(){var template=document.getElementById('pharmacy-thermal-receipt');if(!template){return alert('Pharmacy receipt template not found.')}printThermalReceipt(template.innerHTML)}
                 document.addEventListener('livewire:init',function(){Livewire.on('print-pharmacy-thermal',function(){setTimeout(printPharmacyThermalReceipt,400)})});
             </script>
         @endpush

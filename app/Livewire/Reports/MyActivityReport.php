@@ -18,6 +18,9 @@ class MyActivityReport extends Component
 
     protected string $paginationTheme = 'tailwind';
 
+    private array $availableTables = [];
+    private array $tableColumns = [];
+
     public string $activityType = '';
     public string $dateFrom = '';
     public string $dateTo = '';
@@ -63,7 +66,11 @@ class MyActivityReport extends Component
         $availableDefinitions = $this->availableDefinitions();
         $availableTypeBreakdown = $this->typeBreakdown($availableDefinitions);
         $definitions = $this->activeDefinitions($availableDefinitions);
-        $typeBreakdown = $this->typeBreakdown($definitions);
+        $typeBreakdown = $availableTypeBreakdown
+            ->when($this->activityType !== '', fn (Collection $rows) => $rows
+                ->where('key', $this->activityType)
+                ->values());
+        $totalActivities = (int) $typeBreakdown->sum('count');
 
         return view('components.reports.my-activity-report', [
             'user' => auth()->user(),
@@ -74,12 +81,12 @@ class MyActivityReport extends Component
                 ])
                 ->values(),
             'summary' => [
-                'total' => (int) $typeBreakdown->sum('count'),
+                'total' => $totalActivities,
                 'activity_types' => $typeBreakdown->count(),
             ],
             'typeBreakdown' => $typeBreakdown,
             'chartPayload' => $this->chartPayload($typeBreakdown),
-            'activities' => $this->activities($definitions),
+            'activities' => $this->activities($definitions, $totalActivities),
             'pdfUrl' => route('reports.my-activities.pdf', $this->exportParameters()),
         ]);
     }
@@ -155,10 +162,24 @@ class MyActivityReport extends Component
 
     private function definitionIsAvailable(array $definition): bool
     {
-        return app(\App\Services\LicenseService::class)->reportTableEnabled($definition['table'])
-            && Schema::hasTable($definition['table'])
-            && Schema::hasColumn($definition['table'], $definition['user_column'])
-            && Schema::hasColumn($definition['table'], $definition['date_column']);
+        $table = $definition['table'];
+        if (! array_key_exists($table, $this->availableTables)) {
+            $this->availableTables[$table] = app(\App\Services\LicenseService::class)->reportTableEnabled($table)
+                && Schema::hasTable($table);
+        }
+
+        if (! $this->availableTables[$table]) {
+            return false;
+        }
+
+        if (! array_key_exists($table, $this->tableColumns)) {
+            $this->tableColumns[$table] = array_flip(Schema::getColumnListing($table));
+        }
+
+        return isset(
+            $this->tableColumns[$table][$definition['user_column']],
+            $this->tableColumns[$table][$definition['date_column']],
+        );
     }
 
     private function baseQuery(array $definition)
@@ -183,11 +204,25 @@ class MyActivityReport extends Component
 
     private function typeBreakdown(array $definitions): Collection
     {
-        return collect($definitions)
-            ->map(fn ($definition, $key) => (object) [
-                'key' => $key,
-                'label' => $definition['label'],
-                'count' => $this->baseQuery($definition)->count(),
+        $union = null;
+        foreach ($definitions as $key => $definition) {
+            $query = $this->baseQuery($definition)
+                ->selectRaw('? as activity_key, ? as label, COUNT(*) as count', [$key, $definition['label']]);
+
+            $union = $union === null ? $query : $union->unionAll($query);
+        }
+
+        if ($union === null) {
+            return collect();
+        }
+
+        return DB::query()
+            ->fromSub($union, 'activity_counts')
+            ->get()
+            ->map(fn ($row) => (object) [
+                'key' => $row->activity_key,
+                'label' => $row->label,
+                'count' => (int) $row->count,
             ])
             ->filter(fn ($row) => $row->count > 0)
             ->sortByDesc('count')
@@ -206,36 +241,49 @@ class MyActivityReport extends Component
         ];
     }
 
-    private function activities(array $definitions): LengthAwarePaginator
+    private function activities(array $definitions, int $total): LengthAwarePaginator
     {
-        $items = collect();
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = 15;
 
+        $union = null;
         foreach ($definitions as $definition) {
             $table = $definition['table'];
             $subjectSelect = ! empty($definition['subject_column'])
                 ? "{$definition['subject_column']} as subject"
-                : DB::raw("CONCAT('Record #', {$table}.id) as subject");
+                : DB::raw('NULL as subject');
 
-            $items = $items->merge(
-                $this->baseQuery($definition)
-                    ->select([
-                        "{$table}.id",
-                        "{$table}.{$definition['date_column']} as occurred_at",
-                    ])
-                    ->selectRaw('? as activity_label', [$definition['label']])
-                    ->addSelect($subjectSelect)
-                    ->orderByDesc("{$table}.{$definition['date_column']}")
-                    ->get()
-            );
+            $query = $this->baseQuery($definition)
+                ->select([
+                    "{$table}.id",
+                    "{$table}.{$definition['date_column']} as occurred_at",
+                ])
+                ->selectRaw('? as activity_label', [$definition['label']])
+                ->addSelect($subjectSelect);
+
+            $union = $union === null ? $query : $union->unionAll($query);
         }
 
-        $items = $items->sortByDesc('occurred_at')->values();
-        $page = LengthAwarePaginator::resolveCurrentPage();
-        $perPage = 15;
+        $items = $union === null || $total === 0
+            ? collect()
+            : DB::query()
+                ->fromSub($union, 'activities')
+                ->select(['id', 'occurred_at', 'activity_label', 'subject'])
+                ->orderByDesc('occurred_at')
+                ->orderBy('activity_label')
+                ->orderByDesc('id')
+                ->offset(($page - 1) * $perPage)
+                ->limit($perPage)
+                ->get()
+                ->each(function ($activity): void {
+                    if ($activity->subject === null) {
+                        $activity->subject = 'Record #'.$activity->id;
+                    }
+                });
 
         return new LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(),
-            $items->count(),
+            $items,
+            $total,
             $perPage,
             $page,
             ['path' => request()->url(), 'query' => request()->query()]
