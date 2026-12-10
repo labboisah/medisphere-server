@@ -4,6 +4,7 @@
 <section class="card activation-card">
     <h1>Activate your MediSphere server</h1>
     <p>In MediSphere Platform, register this server and issue its activation code. Enter the code and credentials of a Platform account allowed to manage servers. The code is already bound to this installation; KernelBridge continues to verify the license, enforce renewal, and provide signed packages, features, and entitlements.</p>
+    @if(session('kernelbridge_license_status'))<p role="status">{{ session('kernelbridge_license_status') }}</p>@endif
     @if($needsLogin)
         <p>An installation administrator already exists. Sign in to reactivate this computer.</p>
         <a class="button" href="{{ route('login') }}">Administrator sign in</a>

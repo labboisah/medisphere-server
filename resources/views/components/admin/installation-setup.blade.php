@@ -126,6 +126,7 @@
             <x-ui.card title="Installed packages and features" subtitle="Change packages and settle invoices in KernelBridge, then refresh the subscription here.">
                 @if(session('kernelbridge_license_status'))<p role="status" class="mb-3">{{ session('kernelbridge_license_status') }}</p>@endif
                 @if($errors->has('license_key'))<p role="alert" class="mb-3 text-med-danger">{{ $errors->first('license_key') }}</p>@endif
+                @if($errors->has('platform_account_link'))<p role="alert" class="mb-3 text-med-danger">{{ $errors->first('platform_account_link') }}</p>@endif
                 <form method="post" action="{{ route('kernelbridge.license.verify') }}" class="mb-4">@csrf<button type="submit" class="rounded-md bg-med-primary px-4 py-2 text-white">Refresh subscription</button></form>
                 <dl class="mb-4 grid gap-2 rounded-md border border-med-line p-4 text-sm md:grid-cols-2">
                     <div><dt class="font-semibold">Activation source</dt><dd>{{ str_replace('_', ' ', $entitlementDiagnostics['activation_source'] ?? 'not activated') }}</dd></div>
@@ -144,6 +145,19 @@
                         <div><dt class="font-semibold">Last verification error</dt><dd>{{ $entitlementDiagnostics['last_error_code'] }}</dd></div>
                     @endif
                 </dl>
+                @if(($entitlementDiagnostics['activation_source'] ?? null) === 'platform_account' && ! empty($entitlementDiagnostics['signature_verified']))
+                    <section class="mb-6 rounded-md border border-red-200 bg-red-50 p-4" aria-labelledby="platform-account-unlink-heading">
+                        <h3 id="platform-account-unlink-heading" class="font-semibold text-med-danger">Linked MediSphere Platform account</h3>
+                        @if($entitlementDiagnostics['platform_account_business_uuid'] ?? null)
+                            <p class="mt-2 break-all text-sm">Business ID: <code>{{ $entitlementDiagnostics['platform_account_business_uuid'] }}</code></p>
+                        @endif
+                        <p class="mt-2 text-sm text-med-muted">Unlinking revokes every MediSphere installation and unused activation code for this business. Other servers linked to the account will also lose access. This server will be deactivated, and the business must be relinked in the Platform portal before it can be activated again.</p>
+                        <form method="post" action="{{ route('kernelbridge.license.unlink-platform-account') }}" class="mt-4" onsubmit="return confirm('Unlink this business account? This will revoke all linked MediSphere installations and unused activation codes.')">
+                            @csrf
+                            <button type="submit" class="rounded-md border border-red-300 bg-white px-4 py-2 font-semibold text-med-danger hover:bg-red-100">Unlink business account</button>
+                        </form>
+                    </section>
+                @endif
                 <h3 class="mb-3 font-semibold">Product capabilities</h3>
                 <p class="mb-3 text-sm text-med-muted">Each module below is evaluated against this installation's active subscription snapshot.</p>
                 @if(! $hasGrantedModules)

@@ -10,9 +10,18 @@
     $isRouteActive = fn (array $patterns) => collect($patterns)->contains(fn ($pattern) => request()->routeIs($pattern));
     $activitiesOpen = request()->routeIs('reports.activities.*');
     $canShowActivities = $sidebarUser && $sidebarService->canShowActivities($sidebarUser);
+    $hasUserManagementLink = collect($sidebarGroups)
+        ->flatMap(fn ($group) => $group['items'])
+        ->contains(fn ($item) => $item->route === 'admin.users.index');
+    $licenseService = app(\App\Services\LicenseService::class);
+    $showUserManagementLink = ($sidebarUser?->hasRole('administrator') ?? false)
+        && ! $hasUserManagementLink
+        && \Illuminate\Support\Facades\Route::has('admin.users.index')
+        && $licenseService->moduleEnabled('access_control')
+        && $licenseService->routeEnabled('admin.users.index');
 @endphp
 
-<aside class="fixed inset-y-0 left-0 z-40 flex w-80 -translate-x-full flex-col border-r border-med-line bg-med-canvas px-4 py-4 transition-all duration-200 lg:translate-x-0"
+<aside class="fixed inset-y-0 left-0 z-40 flex w-80 -translate-x-full flex-col border-r border-med-line bg-white px-4 py-4 shadow-panel transition-all duration-200 lg:translate-x-0"
        :class="{
             'translate-x-0': sidebarOpen,
             '-translate-x-full': ! sidebarOpen,
@@ -52,6 +61,16 @@
             <span class="mf-icon-box"><i class="bi bi-speedometer2"></i></span>
             <span x-show="! sidebarCollapsed">{{ $dashboardLabel }}</span>
         </a>
+
+        @if($showUserManagementLink)
+            <a href="{{ route('admin.users.index') }}"
+               class="mf-sidebar-link {{ request()->routeIs('admin.users.*') ? 'mf-sidebar-link-active' : '' }}"
+               title="User Accounts"
+               :class="{ 'justify-center px-2': sidebarCollapsed }">
+                <span class="mf-icon-box"><i class="bi bi-people"></i></span>
+                <span x-show="! sidebarCollapsed">User Accounts</span>
+            </a>
+        @endif
 
         @if($sidebarUser?->is_installation_admin)
             <a href="{{ route('admin.installation') }}" class="mf-sidebar-link {{ request()->routeIs('admin.installation') ? 'mf-sidebar-link-active' : '' }}" title="Installation Setup">

@@ -272,6 +272,10 @@ final class ProductEntitlementService implements EntitlementLimitProvider, Modul
                 ? (is_string($claims['platform_account_link_uuid'] ?? null) ? 'platform_account' : 'direct')
                 : ($state->encrypted_license_key ? 'legacy_key' : null),
             'licensing_mode' => is_string($claims['licensing_mode'] ?? null) ? $claims['licensing_mode'] : null,
+            'platform_account_business_uuid' => is_string($claims['platform_account_link_uuid'] ?? null)
+                && is_string($claims['business_uuid'] ?? null)
+                    ? $claims['business_uuid']
+                    : null,
             'installation_uuid' => $state->installation_identifier,
             'signature_verified' => $claims !== null,
             'snapshot_issued_at' => $issuedAt?->toIso8601String(),

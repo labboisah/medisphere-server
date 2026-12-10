@@ -755,12 +755,110 @@ class CentralLicensingTest extends TestCase
         $diagnostics = app(ProductEntitlementService::class)->diagnostics();
         $this->assertSame('platform_account', $diagnostics['activation_source']);
         $this->assertSame('platform_account', $diagnostics['licensing_mode']);
+        $this->assertSame('business-1', $diagnostics['platform_account_business_uuid']);
         $this->assertSame($uuid, $diagnostics['installation_uuid']);
         $this->assertTrue($diagnostics['signature_verified']);
         $this->assertNotNull($diagnostics['snapshot_issued_at']);
         $this->assertNotNull($diagnostics['offline_grace_expires_at']);
         $this->assertStringNotContainsString('platform-secret', json_encode($diagnostics));
         $this->assertStringNotContainsString('KBI-PLATFORM', json_encode($diagnostics));
+    }
+
+    public function test_installation_admin_can_unlink_platform_account_and_deactivate_local_license(): void
+    {
+        $installationUuid = $this->cache->state()->installation_identifier;
+        $linkUuid = (string) Str::uuid();
+        $businessUuid = (string) Str::uuid();
+        $credential = $installationUuid.'.platform-secret';
+        $this->cache->storeInstallationSnapshot($this->platformSnapshot([
+            'platform_account_link_uuid' => $linkUuid,
+            'business_uuid' => $businessUuid,
+        ]), $credential);
+
+        $admin = User::withoutEvents(function (): User {
+            $user = new User([
+                'name' => 'Installation Owner',
+                'email' => 'installation-owner@example.test',
+                'password' => 'test-password',
+            ]);
+            $user->is_installation_admin = true;
+            $user->save();
+
+            return $user;
+        });
+        $ordinaryUser = User::query()->create([
+            'name' => 'Ordinary User',
+            'email' => 'ordinary-unlink@example.test',
+            'password' => 'test-password',
+        ]);
+        Http::fake(['*installations/unlink-platform-account' => Http::response([
+            'success' => true,
+            'data' => [
+                'link_uuid' => $linkUuid,
+                'business_uuid' => $businessUuid,
+                'status' => 'revoked',
+                'installations_revoked' => 2,
+                'activation_codes_revoked' => 1,
+            ],
+        ])]);
+
+        Livewire::actingAs($admin)->test(InstallationSetup::class)
+            ->assertSee($businessUuid)
+            ->assertSee('Unlink business account')
+            ->assertSee('Other servers linked to the account will also lose access.');
+
+        $this->actingAs($ordinaryUser)->post(route('kernelbridge.license.unlink-platform-account'))->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->actingAs($admin)
+            ->post(route('kernelbridge.license.unlink-platform-account'))
+            ->assertRedirect(route('kernelbridge.license.show'))
+            ->assertSessionHas('kernelbridge_license_status');
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/installations/unlink-platform-account')
+            && $request->header('Authorization') === ['Bearer '.$credential]
+            && $request->header('X-KernelBridge-Product') === ['MEDISPHERE']
+            && $request->data() === []);
+        $this->assertSame('unlicensed', $this->cache->state()->status);
+        $this->assertNotSame($installationUuid, $this->cache->state()->installation_identifier);
+        $this->assertNull($this->cache->state()->encrypted_installation_credential);
+        $this->assertFalse($this->cache->hasUsableLicense());
+        $this->get(route('kernelbridge.license.show'))->assertOk()
+            ->assertSee('The MediSphere Platform account was unlinked.')
+            ->assertSee('Activate your MediSphere server');
+    }
+
+    public function test_failed_platform_account_unlink_keeps_local_license_active_and_reports_error(): void
+    {
+        $installationUuid = $this->cache->state()->installation_identifier;
+        $this->cache->storeInstallationSnapshot($this->platformSnapshot([
+            'platform_account_link_uuid' => (string) Str::uuid(),
+            'business_uuid' => (string) Str::uuid(),
+        ]), $installationUuid.'.platform-secret');
+        $admin = User::withoutEvents(function (): User {
+            $user = new User([
+                'name' => 'Installation Owner',
+                'email' => 'installation-owner@example.test',
+                'password' => 'test-password',
+            ]);
+            $user->is_installation_admin = true;
+            $user->save();
+
+            return $user;
+        });
+        Http::fake(['*installations/unlink-platform-account' => Http::response([
+            'success' => false,
+            'error' => ['code' => 'service_unavailable', 'message' => 'Unavailable'],
+        ], 503)]);
+
+        $this->actingAs($admin)
+            ->post(route('kernelbridge.license.unlink-platform-account'))
+            ->assertRedirect()
+            ->assertSessionHasErrors('platform_account_link');
+
+        $this->assertTrue($this->cache->hasUsableLicense());
+        $this->assertSame('active', $this->cache->state()->status);
     }
 
     public function test_platform_activation_rejects_wrong_installation_or_product_binding(): void

@@ -6,7 +6,9 @@ use App\Exceptions\PlatformActivationException;
 use App\Services\InstallationBinding;
 use App\Services\InstallationOnboarding;
 use App\Services\LicensingConnection;
+use App\Services\PlatformAccountUnlinkClient;
 use App\Services\PlatformActivationExchangeClient;
+use App\Services\ProductEntitlementService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -218,5 +220,57 @@ class InstallationActivationController extends Controller
         $verification->deactivate();
 
         return redirect()->route('kernelbridge.license.show');
+    }
+
+    public function unlinkPlatformAccount(
+        Request $request,
+        LicenseCacheService $cache,
+        ProductEntitlementService $entitlements,
+        PlatformAccountUnlinkClient $unlinkClient,
+    ) {
+        abort_unless($request->user()?->is_installation_admin, 403);
+
+        $diagnostics = $entitlements->diagnostics();
+        if (($diagnostics['activation_source'] ?? null) !== 'platform_account'
+            || ($diagnostics['signature_verified'] ?? false) !== true) {
+            return back()->withErrors([
+                'platform_account_link' => 'This installation has no verified MediSphere Platform account link to unlink.',
+            ]);
+        }
+
+        $state = $cache->state();
+        if ($state->credential_kind !== 'installation_bearer' || ! filled($state->encrypted_installation_credential)) {
+            return back()->withErrors([
+                'platform_account_link' => 'The installation credential is unavailable. The account remains linked.',
+            ]);
+        }
+
+        try {
+            $result = $unlinkClient->unlink($state->encrypted_installation_credential);
+        } catch (KernelBridgeUnavailableException $exception) {
+            Log::warning('KernelBridge platform account unlink API unavailable', [
+                'host' => parse_url((string) config('kernelbridge-licensing.api_url'), PHP_URL_HOST),
+                'cause' => $exception->getPrevious()?->getMessage(),
+            ]);
+
+            return back()->withErrors([
+                'platform_account_link' => 'Could not confirm the unlink with KernelBridge. Local access has not been cleared; try again when the service is available.',
+            ]);
+        } catch (KernelBridgeApiException $exception) {
+            return back()->withErrors(['platform_account_link' => $exception->getMessage()]);
+        } catch (LogicException $exception) {
+            return back()->withErrors([
+                'platform_account_link' => $exception->getMessage() ?: 'Platform account unlinking is not configured. The account remains linked.',
+            ]);
+        }
+
+        $cache->reset();
+
+        return redirect()->route('kernelbridge.license.show')->with(
+            'kernelbridge_license_status',
+            'The MediSphere Platform account was unlinked. KernelBridge revoked '
+                .$result['installations_revoked'].' linked installation(s) and '
+                .$result['activation_codes_revoked'].' unused activation code(s). This server is deactivated. Relink the business in the Platform portal before activating a replacement installation.',
+        );
     }
 }

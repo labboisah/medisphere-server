@@ -38,19 +38,19 @@
     }
 
     .mf-sidebar-link {
-        @apply flex items-center gap-3 rounded-md px-3 py-2.5 text-base font-medium text-med-muted transition hover:bg-white hover:text-med-primary;
+        @apply flex min-h-[44px] items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm font-semibold text-med-muted transition duration-150 hover:border-med-line hover:bg-white hover:text-med-primary hover:shadow-sm;
     }
 
     .mf-sidebar-link-active {
-        @apply bg-green-50 text-med-primary shadow-sm;
+        @apply border-green-200 bg-green-50 text-med-primary shadow-sm;
     }
 
     .mf-sidebar-toggle {
-        @apply flex w-full items-center justify-between rounded-md border-0 px-3 py-2.5 text-base font-semibold text-med-ink transition hover:bg-white focus:outline-none focus:ring-0;
+        @apply flex min-h-[44px] w-full items-center justify-between rounded-xl border-0 px-3 py-2.5 text-sm font-semibold text-med-ink transition duration-150 hover:bg-med-canvas focus:outline-none focus:ring-0;
     }
 
     .mf-sidebar-toggle-active {
-        @apply bg-green-50 text-med-primary shadow-sm;
+        @apply bg-green-50 text-med-primary;
     }
 
     .mf-sidebar-scrollbar {
@@ -72,7 +72,7 @@
     }
 
     .mf-icon-box {
-        @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-med-line bg-white text-med-primary;
+        @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-med-line bg-white text-med-primary;
     }
 
     .mf-focus {

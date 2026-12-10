@@ -88,23 +88,26 @@
                                     <form action="{{ route('admin.users.restore', $user->id) }}" method="POST">
                                         @csrf
                                         @method('PUT')
-                                        <button type="submit" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-med-primary bg-white text-med-primary hover:bg-green-50" title="Restore">
+                                        <button type="submit" class="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-med-primary bg-white px-3 text-sm font-semibold text-med-primary hover:bg-green-50" title="Restore">
                                             <i class="bi bi-arrow-clockwise"></i>
+                                            <span>Restore</span>
                                         </button>
                                     </form>
                                 @else
                                     @if ($user->id !== auth()->id())
-                                        <a href="{{ route('admin.users.show', $user->id) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-med-line bg-white text-med-muted hover:bg-med-canvas" title="View">
+                                        <a href="{{ route('admin.users.show', $user->id) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-med-line bg-white text-med-muted hover:bg-med-canvas" title="View account" aria-label="View account">
                                             <i class="bi bi-eye"></i>
                                         </a>
-                                        <a href="{{ route('admin.users.edit', $user->id) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-med-line bg-white text-med-info hover:bg-med-canvas" title="Edit">
+                                        <a href="{{ route('admin.users.edit', $user->id) }}" class="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-med-line bg-white px-3 text-sm font-semibold text-med-info hover:bg-med-canvas" title="Edit account">
                                             <i class="bi bi-pencil"></i>
+                                            <span>Edit</span>
                                         </a>
                                         <form action="{{ route('admin.users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('Delete this user?');">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-med-line bg-white text-med-danger hover:bg-med-canvas" title="Delete">
+                                            <button type="submit" class="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-red-200 bg-white px-3 text-sm font-semibold text-med-danger hover:bg-red-50" title="Delete account">
                                                 <i class="bi bi-trash"></i>
+                                                <span>Delete</span>
                                             </button>
                                         </form>
                                     @else
