@@ -112,6 +112,11 @@ class Bill extends Model
         return $this->hasMany(StockTransaction::class);
     }
 
+    public function pharmacyRefunds()
+    {
+        return $this->hasMany(PharmacyRefund::class);
+    }
+
     /**
      * Get bill services for this bill
      */

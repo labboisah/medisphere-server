@@ -7,13 +7,14 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use App\Models\Payment;
+use App\Models\PharmacyRefund;
 use App\Models\StockTransaction;
 
 class FinanceController extends Controller
 {
     public function bills()
     {
-        $transactions = StockTransaction::with(['bill.payments', 'payment.paymentMethod', 'stockTransactionItems.medicineBatch.medicine', 'serviceItems', 'createdBy'])
+        $transactions = StockTransaction::with(['bill', 'payment.paymentMethod', 'stockTransactionItems.medicineBatch.medicine', 'stockTransactionItems.refundItems', 'serviceItems', 'createdBy'])
             ->whereNotNull('bill_id')
             ->latest()
             ->paginate(25);
@@ -23,7 +24,7 @@ class FinanceController extends Controller
 
     public function payments()
     {
-        $transactions = StockTransaction::with(['bill', 'payment.paymentMethod', 'stockTransactionItems.medicineBatch.medicine', 'serviceItems', 'createdBy'])
+        $transactions = StockTransaction::with(['bill', 'payment.paymentMethod', 'stockTransactionItems.medicineBatch.medicine', 'stockTransactionItems.refundItems', 'serviceItems', 'createdBy'])
             ->whereNotNull('payment_id')
             ->latest()
             ->paginate(25);
@@ -33,11 +34,11 @@ class FinanceController extends Controller
 
     public function receipt(Payment $payment)
     {
-        $transaction = StockTransaction::with(['stockTransactionItems.medicineBatch.medicine', 'serviceItems', 'bill', 'payment.paymentMethod', 'createdBy'])
+        $transaction = StockTransaction::with(['stockTransactionItems.medicineBatch.medicine', 'stockTransactionItems.refundItems', 'serviceItems', 'bill', 'payment.paymentMethod', 'createdBy'])
             ->where('payment_id', $payment->id)
             ->firstOrFail();
 
-        $payment->load(['bill', 'paymentMethod', 'recordedBy']);
+        $payment->load(['paymentMethod', 'recordedBy']);
 
         return view('pharmacy.finance.receipt', compact('payment', 'transaction'));
     }
@@ -83,6 +84,16 @@ class FinanceController extends Controller
             ->latest()
             ->get();
 
+        $refunds = PharmacyRefund::with([
+            'bill',
+            'refundedBy',
+            'items.stockTransactionItem.medicineBatch.medicine',
+        ])
+            ->whereDate('refunded_at', '>=', $from)
+            ->whereDate('refunded_at', '<=', $to)
+            ->latest('refunded_at')
+            ->get();
+
         $transactionRows = $transactions->map(function (StockTransaction $transaction) {
             $revenue = (float) ($transaction->payment?->amount ?? $transaction->total_amount);
             $cost = (float) $transaction->stockTransactionItems->sum(
@@ -97,56 +108,89 @@ class FinanceController extends Controller
             ];
         });
 
+        $refundRows = $refunds->map(function (PharmacyRefund $refund) {
+            $costRecovery = (float) $refund->items->sum(
+                fn ($item) => (int) $item->quantity * (float) ($item->stockTransactionItem?->medicineBatch?->purchase_price ?? 0)
+            );
+
+            return [
+                'refund' => $refund,
+                'cost_recovery' => $costRecovery,
+                'profit_impact' => $costRecovery - (float) $refund->amount,
+            ];
+        });
+
+        $refundTotal = (float) $refundRows->sum(fn ($row) => (float) $row['refund']->amount);
+        $refundCostRecovery = (float) $refundRows->sum('cost_recovery');
+        $grossCost = (float) $transactionRows->sum('cost');
+
         $summary = [
             'transactions' => $transactions->count(),
             'bills' => (float) $transactions->sum(fn ($transaction) => $transaction->bill?->due_amount ?? 0),
             'payments' => (float) $transactionRows->sum('revenue'),
-            'cost' => (float) $transactionRows->sum('cost'),
-            'profit' => (float) $transactionRows->sum('profit'),
+            'refunds' => $refundTotal,
+            'net_payments' => (float) $transactionRows->sum('revenue') - $refundTotal,
+            'cost' => $grossCost - $refundCostRecovery,
+            'profit' => (float) $transactionRows->sum('revenue') - $refundTotal - $grossCost + $refundCostRecovery,
             'items' => (int) $transactions->flatMap->stockTransactionItems->sum('quantity'),
         ];
 
         $chartTotals = [
-            ['label' => 'Revenue', 'value' => $summary['payments'], 'color' => '#198754'],
+            ['label' => 'Net Revenue', 'value' => $summary['net_payments'], 'color' => '#198754'],
             ['label' => 'Cost', 'value' => $summary['cost'], 'color' => '#dc3545'],
             ['label' => 'Profit', 'value' => $summary['profit'], 'color' => '#0d6efd'],
         ];
 
-        $dailyProfit = $transactionRows
-            ->groupBy(fn ($row) => $row['transaction']->created_at?->format('Y-m-d') ?? 'Unknown')
-            ->map(fn ($rows, $date) => [
+        $dailyProfitValues = [];
+        foreach ($transactionRows as $row) {
+            $date = $row['transaction']->created_at?->format('Y-m-d') ?? 'Unknown';
+            $dailyProfitValues[$date] = ($dailyProfitValues[$date] ?? 0) + $row['profit'];
+        }
+        foreach ($refundRows as $row) {
+            $date = $row['refund']->refunded_at?->format('Y-m-d') ?? 'Unknown';
+            $dailyProfitValues[$date] = ($dailyProfitValues[$date] ?? 0) + $row['profit_impact'];
+        }
+
+        ksort($dailyProfitValues);
+        $dailyProfit = collect($dailyProfitValues)
+            ->map(fn ($value, $date) => [
                 'label' => $date === 'Unknown' ? $date : Carbon::parse($date)->format('M d'),
-                'value' => (float) collect($rows)->sum('profit'),
+                'value' => (float) $value,
             ])
             ->values();
 
-        $topMedicines = $transactions
-            ->flatMap(function ($transaction) {
-                return $transaction->stockTransactionItems->map(function ($item) {
-                    $revenue = (float) $item->subtotal;
-                    $cost = (int) $item->quantity * (float) ($item->medicineBatch?->purchase_price ?? 0);
+        $medicineTotals = [];
+        foreach ($transactions as $transaction) {
+            foreach ($transaction->stockTransactionItems as $item) {
+                $name = $item->medicineBatch?->medicine?->name ?? 'N/A';
+                $medicineTotals[$name] ??= ['quantity' => 0, 'revenue' => 0.0, 'cost' => 0.0];
+                $medicineTotals[$name]['quantity'] += (int) $item->quantity;
+                $medicineTotals[$name]['revenue'] += (float) $item->subtotal;
+                $medicineTotals[$name]['cost'] += (int) $item->quantity * (float) ($item->medicineBatch?->purchase_price ?? 0);
+            }
+        }
+        foreach ($refundRows as $row) {
+            foreach ($row['refund']->items as $item) {
+                $name = $item->stockTransactionItem?->medicineBatch?->medicine?->name ?? 'N/A';
+                $medicineTotals[$name] ??= ['quantity' => 0, 'revenue' => 0.0, 'cost' => 0.0];
+                $medicineTotals[$name]['quantity'] -= (int) $item->quantity;
+                $medicineTotals[$name]['revenue'] -= (float) $item->subtotal;
+                $medicineTotals[$name]['cost'] -= (int) $item->quantity * (float) ($item->stockTransactionItem?->medicineBatch?->purchase_price ?? 0);
+            }
+        }
 
-                    return [
-                        'name' => $item->medicineBatch?->medicine?->name ?? 'N/A',
-                        'quantity' => (int) $item->quantity,
-                        'revenue' => $revenue,
-                        'cost' => $cost,
-                        'profit' => $revenue - $cost,
-                    ];
-                });
-            })
-            ->groupBy('name')
-            ->map(fn ($items, $name) => [
+        $topMedicines = collect($medicineTotals)
+            ->map(fn ($totals, $name) => [
                 'name' => $name,
-                'quantity' => (int) $items->sum('quantity'),
-                'revenue' => (float) $items->sum('revenue'),
-                'cost' => (float) $items->sum('cost'),
-                'profit' => (float) $items->sum('profit'),
+                'quantity' => (int) $totals['quantity'],
+                'revenue' => (float) $totals['revenue'],
+                'cost' => (float) $totals['cost'],
+                'profit' => (float) $totals['revenue'] - (float) $totals['cost'],
             ])
             ->sortByDesc('profit')
             ->take(8)
             ->values();
 
-        return compact('transactions', 'transactionRows', 'summary', 'chartTotals', 'dailyProfit', 'topMedicines', 'from', 'to');
+        return compact('transactions', 'transactionRows', 'refunds', 'refundRows', 'summary', 'chartTotals', 'dailyProfit', 'topMedicines', 'from', 'to');
     }
 }

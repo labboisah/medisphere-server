@@ -4,12 +4,29 @@ namespace App\Http\Middleware;
 
 use App\Services\LicenseService;
 use App\Services\PackageFinanceAccess;
+use App\Services\RequestPerformanceTrace;
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class EnsureInstallationModules
 {
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! config('performance.request_trace_enabled', false)) {
+            return $this->handleRequest($request, $next);
+        }
+
+        $startedAt = hrtime(true);
+
+        try {
+            return $this->handleRequest($request, $next);
+        } finally {
+            app(RequestPerformanceTrace::class)->recordMiddlewareDuration('installation_modules', hrtime(true) - $startedAt);
+        }
+    }
+
+    private function handleRequest(Request $request, Closure $next): Response
     {
         $finance = app(PackageFinanceAccess::class);
         if ($finance->matches($request->route()?->getName())) {

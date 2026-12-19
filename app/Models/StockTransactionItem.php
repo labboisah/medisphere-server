@@ -19,4 +19,9 @@ class StockTransactionItem extends Model
     public function prescriptionItem() {
         return $this->belongsTo(PrescriptionItem::class);
     }
+
+    public function refundItems()
+    {
+        return $this->hasMany(PharmacyRefundItem::class);
+    }
 }

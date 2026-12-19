@@ -3,9 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Services\InstallationOnboarding;
+use App\Services\RequestPerformanceTrace;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Response;
 use KernelBridge\LicensingClient\Exceptions\KernelBridgeApiException;
 use KernelBridge\LicensingClient\Exceptions\KernelBridgeUnavailableException;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
@@ -13,7 +15,22 @@ use KernelBridge\LicensingClient\Services\LicenseVerificationService;
 
 class EnsureCentralLicense
 {
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! config('performance.request_trace_enabled', false)) {
+            return $this->handleRequest($request, $next);
+        }
+
+        $startedAt = hrtime(true);
+
+        try {
+            return $this->handleRequest($request, $next);
+        } finally {
+            app(RequestPerformanceTrace::class)->recordMiddlewareDuration('central_license', hrtime(true) - $startedAt);
+        }
+    }
+
+    private function handleRequest(Request $request, Closure $next): Response
     {
         if (! config('central_licensing.enabled')
             || $request->is('license', 'license/*', 'login', 'logout', 'forgot-password', 'reset-password/*', 'up', 'installation/setup', 'branding/*')) {

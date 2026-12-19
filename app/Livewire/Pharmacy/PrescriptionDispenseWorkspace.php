@@ -22,6 +22,10 @@ class PrescriptionDispenseWorkspace extends Component
     public Prescription $prescription;
     public array $selected = [];
     public array $quantities = [];
+    public string $extraSearch = '';
+    public string $extraBatchId = '';
+    public int|string $extraQuantity = 1;
+    public array $extraItems = [];
     public string $paymentMethodId = '';
     public string $referenceNumber = '';
     public ?int $receiptTransactionId = null;
@@ -51,6 +55,8 @@ class PrescriptionDispenseWorkspace extends Component
     {
         return view('components.pharmacy.prescription-dispense-workspace', [
             'rows' => $this->rows(),
+            'extraBatches' => $this->extraBatches(),
+            'extraRows' => $this->extraRows(),
             'paymentMethods' => PaymentMethod::where('is_active', true)->orderBy('name')->get(),
             'selectedTotal' => $this->selectedTotal(),
             'unavailableRows' => $this->unavailableRows(),
@@ -71,13 +77,16 @@ class PrescriptionDispenseWorkspace extends Component
         $validated = $this->validate([
             'paymentMethodId' => ['required', 'integer', 'exists:payment_methods,id'],
             'referenceNumber' => ['nullable', 'string', 'max:255'],
+            'extraItems' => ['array'],
+            'extraItems.*.batch_id' => ['required', 'integer', 'exists:medicine_batches,id'],
+            'extraItems.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
         $items = collect($this->rows())
             ->filter(fn ($row) => $row['selected'] && (int) $row['quantity'] > 0);
 
-        if ($items->isEmpty()) {
-            $this->feedback('Select at least one available medicine to dispense.', 'warning');
+        if ($items->isEmpty() && empty($validated['extraItems'])) {
+            $this->feedback('Select a prescribed medicine or add an additional medicine to dispense.', 'warning');
             return;
         }
 
@@ -103,8 +112,16 @@ class PrescriptionDispenseWorkspace extends Component
 
             foreach ($items as $row) {
                 $remainingQuantity = (int) $row['quantity'];
-                $item = PrescriptionItem::with('medicine')->findOrFail($row['item_id']);
-                $medicineNames[] = "{$item->medicine?->name} x {$remainingQuantity}";
+                $item = PrescriptionItem::with('medicine')
+                    ->where('prescription_id', $prescription->id)
+                    ->lockForUpdate()
+                    ->findOrFail($row['item_id']);
+
+                if (! $item->isStarted()) {
+                    throw ValidationException::withMessages([
+                        'selected' => "The prescription for {$item->medicine?->name} is stopped.",
+                    ]);
+                }
 
                 $batches = MedicineBatch::with('medicine')
                     ->where('medicine_id', $item->medicine_id)
@@ -126,31 +143,25 @@ class PrescriptionDispenseWorkspace extends Component
                     }
 
                     $dispenseQuantity = min($remainingQuantity, (int) $batch->quantity_remaining);
-                    $price = (float) $batch->selling_price;
-                    $subtotal = round($dispenseQuantity * $price, 2);
-                    $totalAmount += $subtotal;
-
-                    StockTransactionItem::create([
-                        'transaction_id' => $transaction->id,
-                        'medicine_batch_id' => $batch->id,
-                        'prescription_item_id' => $item->id,
-                        'quantity' => $dispenseQuantity,
-                        'price' => $price,
-                        'subtotal' => $subtotal,
-                    ]);
-
-                    PharmacyDispense::create([
-                        'medicine_batch_id' => $batch->id,
-                        'prescription_item_id' => $item->id,
-                        'type' => 'dispense',
-                        'quantity' => $dispenseQuantity,
-                        'reference' => $transaction->id,
-                        'created_by' => auth()->id(),
-                    ]);
-
-                    $batch->decrement('quantity_remaining', $dispenseQuantity);
+                    $this->recordDispenseLine($transaction, $batch, $dispenseQuantity, $item->id, $totalAmount, $medicineNames);
                     $remainingQuantity -= $dispenseQuantity;
                 }
+            }
+
+            foreach ($validated['extraItems'] ?? [] as $extraItem) {
+                $batch = MedicineBatch::with('medicine')
+                    ->whereKey($extraItem['batch_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $quantity = (int) $extraItem['quantity'];
+
+                if ($batch->expiry_date < today()->toDateString() || $batch->quantity_remaining < $quantity) {
+                    throw ValidationException::withMessages([
+                        'extraItems' => "Insufficient or expired stock for {$batch->medicine?->name}.",
+                    ]);
+                }
+
+                $this->recordDispenseLine($transaction, $batch, $quantity, null, $totalAmount, $medicineNames);
             }
 
             $bill = Bill::create([
@@ -194,9 +205,68 @@ class PrescriptionDispenseWorkspace extends Component
         });
 
         $this->receiptTransactionId = $transaction->id;
+        $this->extraItems = [];
         $this->prescription->refresh()->load('prescriptionItems.medicine.batches', 'prescriptionItems.route');
-        $this->feedback('Prescription medicines dispensed and payment recorded.');
+        $this->feedback('Prescription and additional medicines dispensed; payment recorded.');
         $this->dispatch('print-prescription-dispense-receipt');
+    }
+
+    public function addExtraMedicine(): void
+    {
+        if ($this->isPaid()) {
+            $this->feedback('This prescription has already been paid. Additional payment is blocked.', 'warning');
+            return;
+        }
+
+        $validated = $this->validate([
+            'extraBatchId' => ['required', 'integer', 'exists:medicine_batches,id'],
+            'extraQuantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $batch = MedicineBatch::with('medicine')
+            ->where('quantity_remaining', '>', 0)
+            ->whereDate('expiry_date', '>=', today())
+            ->findOrFail($validated['extraBatchId']);
+        $quantity = (int) $validated['extraQuantity'];
+
+        $existingIndex = collect($this->extraItems)->search(
+            fn ($item) => (int) $item['batch_id'] === $batch->id
+        );
+        $newQuantity = $quantity + ($existingIndex === false ? 0 : (int) $this->extraItems[$existingIndex]['quantity']);
+
+        if ($newQuantity > (int) $batch->quantity_remaining) {
+            $this->feedback("Only {$batch->quantity_remaining} available for {$batch->medicine?->name}.", 'warning');
+            return;
+        }
+
+        $cartItem = [
+            'batch_id' => $batch->id,
+            'medicine' => $batch->medicine?->name ?? 'N/A',
+            'batch_number' => $batch->batch_number,
+            'available' => (int) $batch->quantity_remaining,
+            'price' => (float) $batch->selling_price,
+            'quantity' => $newQuantity,
+        ];
+
+        if ($existingIndex === false) {
+            $this->extraItems[] = $cartItem;
+        } else {
+            $this->extraItems[$existingIndex] = $cartItem;
+        }
+
+        $this->extraBatchId = '';
+        $this->extraQuantity = 1;
+        $this->feedback('Additional medicine added to this prescription bill.');
+    }
+
+    public function removeExtraMedicine(int $index): void
+    {
+        if (! isset($this->extraItems[$index])) {
+            return;
+        }
+
+        unset($this->extraItems[$index]);
+        $this->extraItems = array_values($this->extraItems);
     }
 
     private function rows()
@@ -228,6 +298,74 @@ class PrescriptionDispenseWorkspace extends Component
                 'shortage' => max(0, $suggested - $available),
             ];
         });
+    }
+
+    private function extraBatches()
+    {
+        $search = trim($this->extraSearch);
+
+        return MedicineBatch::with('medicine')
+            ->where('quantity_remaining', '>', 0)
+            ->whereDate('expiry_date', '>=', today())
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($subQuery) use ($search) {
+                    $subQuery->where('batch_number', 'like', "%{$search}%")
+                        ->orWhereHas('medicine', fn ($medicineQuery) => $medicineQuery
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('generic_name', 'like', "%{$search}%")
+                            ->orWhere('manufacturer', 'like', "%{$search}%"));
+                });
+            })
+            ->orderBy('expiry_date')
+            ->limit(30)
+            ->get();
+    }
+
+    private function extraRows()
+    {
+        return collect($this->extraItems)->map(function ($item) {
+            $quantity = max(0, (int) ($item['quantity'] ?? 0));
+            $price = (float) ($item['price'] ?? 0);
+
+            return array_merge($item, [
+                'quantity' => $quantity,
+                'subtotal' => round($quantity * $price, 2),
+            ]);
+        });
+    }
+
+    private function recordDispenseLine(
+        StockTransaction $transaction,
+        MedicineBatch $batch,
+        int $quantity,
+        ?int $prescriptionItemId,
+        float &$totalAmount,
+        array &$medicineNames
+    ): void {
+        $price = (float) $batch->selling_price;
+        $subtotal = round($quantity * $price, 2);
+        $totalAmount += $subtotal;
+        $medicineNames[] = "{$batch->medicine?->name} x {$quantity}";
+
+        StockTransactionItem::create([
+            'transaction_id' => $transaction->id,
+            'medicine_batch_id' => $batch->id,
+            'prescription_item_id' => $prescriptionItemId,
+            'quantity' => $quantity,
+            'price' => $price,
+            'subtotal' => $subtotal,
+        ]);
+
+        PharmacyDispense::create([
+            'medicine_batch_id' => $batch->id,
+            'prescription_item_id' => $prescriptionItemId,
+            'type' => 'dispense',
+            'quantity' => $quantity,
+            'reference' => $transaction->id,
+            'created_by' => auth()->id(),
+        ]);
+
+        $batch->decrement('quantity_remaining', $quantity);
     }
 
     private function batchPricing(int $medicineId, int $quantity): array
@@ -275,7 +413,8 @@ class PrescriptionDispenseWorkspace extends Component
     {
         return $this->rows()
             ->filter(fn ($row) => $row['selected'])
-            ->sum(fn ($row) => (float) $row['amount']);
+            ->sum(fn ($row) => (float) $row['amount'])
+            + $this->extraRows()->sum(fn ($row) => (float) $row['subtotal']);
     }
 
     private function suggestedQuantity(PrescriptionItem $item): int

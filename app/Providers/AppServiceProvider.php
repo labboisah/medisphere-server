@@ -12,7 +12,13 @@ use App\Models\User;
 use App\Models\Role;
 use App\Models\Permission;
 use App\Models\TemporaryPermission;
+use App\Services\RequestPerformanceTrace;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Client\Events\ConnectionFailed;
+use Illuminate\Http\Client\Events\RequestSending;
+use Illuminate\Http\Client\Events\ResponseReceived;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -25,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(EntitlementLimitProvider::class, ProductEntitlementService::class);
         $this->app->bind(ModuleEntitlementProvider::class, ProductEntitlementService::class);
+        $this->app->scoped(RequestPerformanceTrace::class);
     }
 
     /**
@@ -33,17 +40,43 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $slowQueryThreshold = (int) config('performance.database_query_threshold_ms', 0);
+        $requestTraceEnabled = (bool) config('performance.request_trace_enabled', false);
 
-        if ($slowQueryThreshold > 0) {
-            DB::listen(static function (QueryExecuted $query) use ($slowQueryThreshold): void {
-                if ($query->time < $slowQueryThreshold) {
-                    return;
+        if ($slowQueryThreshold > 0 || $requestTraceEnabled) {
+            DB::listen(static function (QueryExecuted $query) use ($slowQueryThreshold, $requestTraceEnabled): void {
+                if ($requestTraceEnabled) {
+                    app(RequestPerformanceTrace::class)->recordDatabaseQuery($query->sql, $query->time);
                 }
 
-                Log::warning('Database query exceeded the configured duration threshold.', [
-                    'connection' => $query->connectionName,
-                    'duration_ms' => $query->time,
-                ]);
+                if ($slowQueryThreshold > 0 && $query->time >= $slowQueryThreshold) {
+                    Log::warning('Database query exceeded the configured duration threshold.', [
+                        'connection' => $query->connectionName,
+                        'duration_ms' => $query->time,
+                    ]);
+                }
+            });
+        }
+
+        if ($requestTraceEnabled) {
+            Event::listen(RequestHandled::class, static function (RequestHandled $event): void {
+                app(RequestPerformanceTrace::class)->finish($event->request, $event->response);
+            });
+            Event::listen(RequestSending::class, static function (RequestSending $event): void {
+                app(RequestPerformanceTrace::class)->trackVerificationRequest($event->request);
+            });
+            Event::listen(ResponseReceived::class, static function (ResponseReceived $event): void {
+                app(RequestPerformanceTrace::class)->verificationRequestFinished(
+                    $event->request->method(),
+                    $event->request->url(),
+                    statusCode: $event->response->status(),
+                );
+            });
+            Event::listen(ConnectionFailed::class, static function (ConnectionFailed $event): void {
+                app(RequestPerformanceTrace::class)->verificationRequestFinished(
+                    $event->request->method(),
+                    $event->request->url(),
+                    connectionFailed: true,
+                );
             });
         }
 

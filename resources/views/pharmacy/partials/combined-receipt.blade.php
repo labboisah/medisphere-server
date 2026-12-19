@@ -20,6 +20,10 @@
     </table>
     <div class="divider"></div>
     <p><strong>Total Paid:</strong> {{ number_format($payment->amount, 2) }}</p>
+    @if(($refundAmount ?? 0) > 0)
+        <p><strong>Refunded:</strong> -{{ number_format($refundAmount, 2) }}</p>
+        <p><strong>Net Collected:</strong> {{ number_format((float) $payment->amount - $refundAmount, 2) }}</p>
+    @endif
     <p><strong>Served By:</strong> {{ $transaction->createdBy?->name ?? 'System' }}</p>
     <div class="divider"></div><p class="text-center">Thank you.</p>
 </div>

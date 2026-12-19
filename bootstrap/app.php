@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\TraceRequestPerformance::class);
         $middleware->redirectGuestsTo(fn ($request) => $request->routeIs('partner.*') ? route('partner.login') : route('login'));
         $middleware->web(append: [\App\Http\Middleware\ApplySystemBranding::class]);
         $middleware->alias([

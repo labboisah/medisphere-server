@@ -5,6 +5,7 @@ use App\Http\Controllers\Pharmacy\ExpiryController;
 use App\Http\Controllers\Pharmacy\TransactionController;
 use App\Http\Controllers\Pharmacy\PrescriptionController;
 use App\Http\Controllers\Pharmacy\FinanceController;
+use App\Http\Controllers\Pharmacy\RefundController;
 use App\Livewire\Pharmacy\PrescriptionDispenseWorkspace;
 use App\Livewire\Pharmacy\BatchManager;
 use App\Livewire\Pharmacy\StockInventoryManager;
@@ -49,6 +50,14 @@ Route::prefix('finance')
     Route::get('/payments/{payment}/receipt', [FinanceController::class,'receipt'])->name('payments.receipt');
     Route::get('/report', [FinanceController::class,'report'])->name('report');
     Route::get('/report/download', [FinanceController::class,'downloadReport'])->name('report.download');
+});
+
+Route::prefix('refunds')
+->middleware(['role:head_of_department', 'pharmacy.manager'])
+->name('refunds.')
+->group(function () {
+    Route::get('/', [RefundController::class, 'index'])->name('index');
+    Route::post('/', [RefundController::class, 'store'])->name('store');
 });
 
 Route::middleware('pharmacy.manager')->group(function () {

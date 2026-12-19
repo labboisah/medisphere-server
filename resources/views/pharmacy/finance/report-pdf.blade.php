@@ -15,7 +15,7 @@
         .logo { width: 70px; height: 70px; object-fit: contain; }
         .hospital-name { font-size: 17px; font-weight: bold; color: #198754; }
         .meta { text-align: right; color: #555; }
-        .summary td { width: 16.66%; }
+        .summary td { width: 12.5%; }
         .text-end { text-align: right; }
         .muted { color: #666; }
         .positive { color: #0f7a39; }
@@ -54,7 +54,9 @@
         <tr>
             <td><strong>Transactions</strong><br>{{ number_format($summary['transactions']) }}</td>
             <td><strong>Bills</strong><br>{{ number_format($summary['bills'], 2) }}</td>
-            <td><strong>Payments</strong><br>{{ number_format($summary['payments'], 2) }}</td>
+            <td><strong>Collected</strong><br>{{ number_format($summary['payments'], 2) }}</td>
+            <td><strong>Refunds</strong><br>{{ number_format($summary['refunds'], 2) }}</td>
+            <td><strong>Net Revenue</strong><br>{{ number_format($summary['net_payments'], 2) }}</td>
             <td><strong>Stock Cost</strong><br>{{ number_format($summary['cost'], 2) }}</td>
             <td><strong>Gross Profit</strong><br><span class="{{ $summary['profit'] >= 0 ? 'positive' : 'negative' }}">{{ number_format($summary['profit'], 2) }}</span></td>
             <td><strong>Items</strong><br>{{ number_format($summary['items']) }}</td>
@@ -74,6 +76,35 @@
                 <td class="text-end" style="width: 110px;">{{ number_format($bar['value'], 2) }}</td>
             </tr>
         @endforeach
+    </table>
+
+    <h2>Refunds Recorded</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Refund</th>
+                <th>Bill</th>
+                <th>Returned Medicines</th>
+                <th>Processed By</th>
+                <th class="text-end">Refund</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($refundRows as $row)
+                @php $refund = $row['refund']; @endphp
+                <tr>
+                    <td>{{ $refund->refunded_at?->format('Y-m-d H:i') }}</td>
+                    <td>{{ $refund->refund_number }}</td>
+                    <td>{{ $refund->bill?->bill_number ?? 'N/A' }}</td>
+                    <td>@foreach($refund->items as $item){{ $item->stockTransactionItem?->medicineBatch?->medicine?->name ?? 'Medicine' }} x {{ $item->quantity }}@if(! $loop->last); @endif @endforeach</td>
+                    <td>{{ $refund->refundedBy?->name ?? 'System' }}</td>
+                    <td class="text-end">{{ number_format((float) $refund->amount, 2) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6">No pharmacy refunds recorded for this period.</td></tr>
+            @endforelse
+        </tbody>
     </table>
 
     <h2>Top Medicines By Profit</h2>

@@ -1,0 +1,182 @@
+# Licensing and Entitlement Performance Audit
+
+**Review date:** 19 December 2026  
+**Scope:** MediSphere client-side licensing, module entitlement checks, usage-limit checks, and their request lifecycle  
+**Review type:** Focused code-path review with a small local runtime probe  
+**Status:** Findings are confirmed for this checkout; production performance and configuration have not been independently measured.
+
+## Executive summary
+
+The overall licensing model is appropriate for an installable client that needs bounded offline operation: KernelBridge periodically verifies the installation, signs entitlement snapshots, and MediSphere evaluates those signed entitlements locally.
+
+The main optimization opportunity is not to remove authorization checks. It is to avoid repeating the same local database reads and snapshot validation within one HTTP request. The current request path can verify license state, check its usability more than once, and re-evaluate module entitlements. Livewire requests repeat applicable middleware as separate HTTP requests.
+
+Monthly usage limits are not general page-load checks. They run on selected record creation/completion operations; the usage report is an intentional exception that calculates counts across multiple record types.
+
+The local probe also found two issues that should be treated separately from optimization:
+
+1. MySQL was unavailable during the initial probe. After it was started, database-backed sessions/cache worked, but requests still showed meaningful local latency.
+2. The homepage repeatedly returned HTTP 500 because the persisted KernelBridge deployment profile did not match the active configuration. Verification fails before its normal verification-interval shortcut. This was observed in the local checkout and is not proof of the production installation's state.
+
+**Recommendation:** repair and verify the deployment profile first. Then add safe request-scoped reuse of license state and entitlement decisions, instrument the results, and preserve server-side checks on every protected operation. Do not use a cross-request cached boolean as proof that a license remains valid.
+
+## First implementation step: opt-in request instrumentation
+
+The first rollout step is metadata-only tracing; it does not change license or module decisions. It is implemented in this checkout and disabled by default. Set `PERFORMANCE_REQUEST_TRACE_ENABLED=true` temporarily in a client test deployment, then restart/reload the application using that deployment's normal configuration process. If configuration is cached, rebuild or clear that cache using the deployment's normal procedure. Inspect `storage/logs/laravel.log` for `medisphere.performance.request` entries.
+
+Each entry includes the route name (not the URL or route parameters), method, response status, application middleware-pipeline time, database query count/time/slow-query count, counts of license-state and deployment-profile queries, licensing/module middleware time, module and limit decision counts, and matching KernelBridge verification HTTP attempts/statuses/failures/time. It deliberately omits SQL, bindings, request paths, user identifiers, license payloads, and credentials. Pipeline time begins at the first middleware and excludes PHP/Laravel bootstrap, network transit, static assets, and browser rendering. Tracing writes one info-level log entry per handled request while enabled; disable it after collecting a short representative sample.
+
+This trace provides a baseline for Phase 1 below. It does not measure browser rendering or static asset delivery, and the verification HTTP counters cover requests to the configured KernelBridge host ending in `/licenses/verify` or `/installations/verify`.
+
+**Local smoke check:** with tracing enabled at process start, a local `GET /login` returned HTTP 200. Its trace recorded 488.86 ms in the application pipeline, five database queries totaling 150.36 ms, and no licensing verification HTTP request. The external request took about 3.5 seconds on this first local-server request. This is a wiring check and one local sample, not a client or production performance baseline.
+
+**Client trial:** collect a short sample from a login, dashboard, one mapped module page, one Livewire update, and (in a controlled test deployment) a request when verification is due. Include the matching trace entries and approximate browser-visible times when reporting results. Turn tracing off after collection; it logs one info entry per handled request.
+
+## Findings
+
+### 1. License verification is invoked on eligible requests
+
+`bootstrap/app.php` attaches `EnsureCentralLicense` and `EnsureInstallationModules` to the route collection. `EnsureCentralLicense` exempts licensing, login/logout, password recovery, health, installation setup, and branding paths; other routes, including `/`, reach license verification. The licensing provider also registers the middleware for Livewire's persistent middleware.
+
+The middleware calls `LicenseVerificationService::verify()` and then checks `hasUsableLicense()`. The service is designed to avoid a remote verification when the last successful verification is still within the configured interval (15 minutes in this checkout) and the cached license remains usable. Therefore:
+
+- The application invokes the verification path on eligible requests.
+- A healthy, recently verified license should not cause a KernelBridge HTTP request on every page load.
+- A request that crosses the verification interval may perform synchronous remote verification, subject to the configured connection/request timeouts.
+- A mismatch or other failure before the interval shortcut can recur on each request.
+
+The installed KernelBridge package also schedules a forced verification job at the configured interval. Whether this job is active depends on deployment scheduler configuration. The scheduler and an interactive request reaching the verification boundary should be checked for possible overlapping remote verification.
+
+Relevant code: [bootstrap/app.php](../bootstrap/app.php), [EnsureCentralLicense.php](../app/Http/Middleware/EnsureCentralLicense.php), [LicenseVerificationService.php](../vendor/kernelbridge/licensing-client-laravel/src/Services/LicenseVerificationService.php), and [KernelBridgeLicensingServiceProvider.php](../vendor/kernelbridge/licensing-client-laravel/src/KernelBridgeLicensingServiceProvider.php).
+
+### 2. Local license-state validation repeats database work
+
+`LicenseCacheService::state()` uses `firstOrCreate` against the local license-state table. `hasUsableLicense()` checks deployment-profile readiness, loads state, and validates status, expiry/offline grace, configuration fingerprint, signature, and installation binding. `entitlementDecision()` loads state and calls `hasUsableLicense()` as part of its decision.
+
+Consequently, a request that enters both license middleware and a module-mapped route can reload and revalidate the same local state multiple times. `ProductEntitlementService` has no general request-wide result cache. `SidebarService` has per-instance caches while it renders a sidebar, but those do not share results with middleware or other service instances.
+
+This work is local database and validation work, not necessarily a remote licensing API call. It can still add latency, particularly when the database is slow.
+
+Relevant code: [LicenseCacheService.php](../vendor/kernelbridge/licensing-client-laravel/src/Services/LicenseCacheService.php), [ProductEntitlementService.php](../app/Services/ProductEntitlementService.php), [CentralLicenseService.php](../app/Services/CentralLicenseService.php), and [SidebarService.php](../app/Services/SidebarService.php).
+
+### 3. Module checks run for mapped routes, not just for navigation
+
+`EnsureInstallationModules` runs on every route, but performs an entitlement check only when the route name or sync path matches a rule in `config/installation_routes.php`. That configuration maps many clinical, pharmacy, finance, administration, reporting, and partner routes to one or more module grants.
+
+This is the right enforcement layer: a hidden navigation item must not be the only thing stopping direct access. The optimization target is repeated evaluation of a grant within the same request, not removal of server-side route enforcement. Livewire requests also need the relevant original-route checks reapplied.
+
+Relevant code: [EnsureInstallationModules.php](../app/Http/Middleware/EnsureInstallationModules.php), [installation_routes.php](../config/installation_routes.php), [AppServiceProvider.php](../app/Providers/AppServiceProvider.php), and [CentralLicensingServiceProvider.php](../app/Providers/CentralLicensingServiceProvider.php).
+
+### 4. Usage limits are primarily write-path checks
+
+`EnforcesMonthlyUsageLimit` invokes `MonthlyRecordLimit` for selected model inserts and, for completed payments, a qualifying status update. When a finite grant applies, enforcement takes a quota lock and counts usage in the current period. The user-account limit is invoked when an active user is added or reactivated.
+
+These are not checks on every ordinary page render. The plan-usage screen is different: `monthlyUsage()` calculates counts for eight usage categories and resolves their grants. If that screen or record-creation operations are slow, measure their counts, locks, and database query plans independently.
+
+Relevant code: [EnforcesMonthlyUsageLimit.php](../app/Models/Traits/EnforcesMonthlyUsageLimit.php), [MonthlyRecordLimit.php](../app/Services/MonthlyRecordLimit.php), [PlanUsageController.php](../app/Http/Controllers/Admin/PlanUsageController.php), and [UserAccountLimit.php](../app/Services/UserAccountLimit.php).
+
+### 5. Local runtime observations
+
+The probe used this checkout with `php artisan serve` on `127.0.0.1:8000`; it was not a production or load test. Laravel reported `APP_ENV=local`, debug enabled, database-backed sessions/cache, and uncached config/routes. The first probe was affected by MySQL being stopped.
+
+After MySQL was started and warm requests were repeated:
+
+| Request | Result | Observed time |
+|---|---:|---:|
+| `/up` | 200 | about 1.3 s |
+| `/login` | 200 | about 0.9 s |
+| `/` | 500 | about 2.2–4.0 s |
+
+The root-page exception identified a deployment-profile mismatch: the persisted profile did not match active licensing configuration. `/login` is exempt from central license verification, which is consistent with the differing outcomes. A slow-query warning in the local log recorded a MySQL query at approximately 3.1 seconds; the configured logging threshold defaults to 1 second.
+
+These few local requests do not establish production p50/p95 latency, the active production license state, or whether the slow query was caused by licensing. Resolve the profile issue and collect request-correlated production-like measurements before attributing all slowness to licensing.
+
+## Recommended target behavior
+
+For each protected HTTP request:
+
+1. Resolve the installation's deployment profile and license state once where practical.
+2. Perform required local validity checks: signed snapshot integrity, expiry/offline grace, configuration/installation binding, and license status.
+3. Perform remote verification only when due or explicitly requested, retaining the existing bounded outage/grace policy.
+4. Evaluate each unique required module/limit grant once for that request and reuse the decision in middleware, page rendering, and Livewire hydration/update processing.
+5. Apply user, role, permission, tenant, department, and resource authorization as before.
+6. Discard request-local decisions at the end of the HTTP request. A later request, including a Livewire request, starts fresh.
+
+Usage limits remain enforced at the relevant write boundary, with their transactional/locking behavior preserved.
+
+## Implementation guide
+
+### Phase 0 — Restore a valid baseline
+
+- Compare the active, non-secret deployment settings with the persisted deployment profile. Never include API tokens, signing keys, license credentials, or signed payloads in logs or this report.
+- Back up the licensing/profile data before any repair.
+- Use the supported provisioning/recovery procedure only after confirming the intended mode, API endpoint, product identity, and credential/signing-key configuration. Do not blindly reinitialize a profile; it may replace the existing trust/configuration record.
+- Confirm `/`, `/login`, `/up`, and one authenticated module route return expected status codes. Confirm that the profile-mismatch exception no longer appears.
+- Verify the scheduler/queue deployment separately; do not assume the package's scheduled forced verification is running.
+
+**Exit criteria:** the local and target deployment profile checks pass; ordinary eligible routes no longer fail with a profile mismatch; remote verification behavior is observable.
+
+### Phase 1 — Establish request-level measurements
+
+- Add or enable request-correlated timing for `EnsureCentralLicense`, module entitlement evaluation, and total application response time.
+- Record only safe metadata: route name, duration, count of local license-state reads, count of unique module/limit decisions, whether remote verification was attempted, and outcome category. Do not log grant payloads, credentials, patient information, SQL bindings, or signed license data.
+- Measure representative routes: login, dashboard, one route per major module, the usage report, and one quota-enforced write. Include normal page renders and Livewire updates.
+- Compare warm requests, a request when verification is due, and behavior during a controlled licensing-service outage in a non-production environment.
+- Correlate application timings with the existing slow-query logs and actual database query plans.
+
+**Exit criteria:** identify how many state/profile reads and entitlement decisions occur per request, how often remote calls occur, and which route/query contributes most to latency.
+
+### Phase 2 — Add request-scoped reuse
+
+Implement a request-scoped licensing/entitlement context, preferably through a supported extension to the KernelBridge package or a product adapter that uses package-supported APIs.
+
+- Use Laravel's request-scoped lifecycle, not a process-wide singleton or persistent shared cache. Confirm that long-running workers reset the context between requests.
+- Reuse license state/usability and deployment-profile validation within one request.
+- Memoize entitlement decisions by stable grant key (and any relevant installation context) for the duration of that request. Build module decisions from the validated snapshot through the existing trusted package code; do not create a second signature-validation implementation.
+- Ensure successful refresh, activation, rejection, or deactivation invalidates any request-local state before later checks in the same request.
+- Keep time-sensitive validity rules correct at request start and avoid extending expiry/offline grace through memoization.
+- Ensure Livewire's subsequent HTTP requests perform fresh checks while reusing decisions within each individual update request.
+- Prefer upstream package changes over editing `vendor/` files. The package currently exposes state/grant helpers that issue their own state reads; app-only memoization may reduce duplicate module decisions without removing all package-internal reads. Measure both before and after.
+
+**Do not** cache an `is_licensed=true` result across requests or rely on sidebar visibility as authorization.
+
+### Phase 3 — Optimize only measured quota/storage bottlenecks
+
+- If quota-enforced writes are slow, capture query plans for the period counts and review existing indexes on date/status/filter columns. Add indexes only after confirming the deployed schema and measuring write/storage impact.
+- Preserve the quota lock and transaction semantics while changing count logic; concurrent writes must not exceed the plan limit.
+- Treat the usage report's eight category counts as an independent page optimization. Consider combining compatible aggregates only if semantics and query plans support it.
+- If database-backed session/cache activity is a material contributor, evaluate Redis or another supported shared driver with deployment owners. Verify availability, persistence, security, and failure behavior before changing production drivers.
+
+## Validation and acceptance criteria
+
+The implementation is ready for rollout only when tests and non-production measurements demonstrate all of the following:
+
+- Invalid, expired, revoked, stale, or configuration-mismatched licenses remain denied; no optimization turns failures into an allowed/default plan.
+- Valid requests preserve current module, role, permission, and user-module behavior.
+- Each unique entitlement decision is evaluated no more than once per HTTP request where the request context applies.
+- A new HTTP request—including every Livewire update—starts with fresh request-local decisions.
+- Activation, refresh, forced verification, rejection, and deactivation cannot leave stale request-local state in use.
+- Remote verification remains bounded by the configured interval except for explicit forced/manual checks, with the outage/offline-grace policy unchanged.
+- Quota-enforced inserts and completion transitions retain correct concurrent-limit behavior.
+- Query count, database time, and end-to-end p50/p95 latency improve on a representative non-production dataset. Record before/after values and test route/status parity.
+
+Roll out behind a reversible change where practical. Monitor license-denial reasons, verification failures, slow queries, response latency, and quota-validation errors after deployment. Roll back the optimization if authorization outcomes differ or checks become stale across requests.
+
+## Non-goals and cautions
+
+- Do not remove server-side license/module enforcement to improve response time.
+- Do not perform a remote licensing call on every page request.
+- Do not cache authorization booleans across requests without a separately designed expiry, revocation, invalidation, and tenant/installation-isolation policy.
+- Do not optimize monthly limits as if they were global page middleware.
+- Do not infer production latency from `php artisan serve`, `/up`, or the small local sample above.
+- Do not edit the installed `vendor/` package directly; use a reviewed upstream/package release or a supported application adapter.
+
+## Evidence references
+
+- Route-wide middleware attachment: [bootstrap/app.php](../bootstrap/app.php)
+- License and module middleware: [EnsureCentralLicense.php](../app/Http/Middleware/EnsureCentralLicense.php), [EnsureInstallationModules.php](../app/Http/Middleware/EnsureInstallationModules.php)
+- Request-persistent middleware registration: [CentralLicensingServiceProvider.php](../app/Providers/CentralLicensingServiceProvider.php), [AppServiceProvider.php](../app/Providers/AppServiceProvider.php)
+- Module route mapping and entitlement adapter: [installation_routes.php](../config/installation_routes.php), [ProductEntitlementService.php](../app/Services/ProductEntitlementService.php), [CentralLicenseService.php](../app/Services/CentralLicenseService.php)
+- SDK verification and local state: [LicenseVerificationService.php](../vendor/kernelbridge/licensing-client-laravel/src/Services/LicenseVerificationService.php), [LicenseCacheService.php](../vendor/kernelbridge/licensing-client-laravel/src/Services/LicenseCacheService.php)
+- Usage boundaries: [EnforcesMonthlyUsageLimit.php](../app/Models/Traits/EnforcesMonthlyUsageLimit.php), [MonthlyRecordLimit.php](../app/Services/MonthlyRecordLimit.php), [UserAccountLimit.php](../app/Services/UserAccountLimit.php)
+- Query-time threshold: [performance.php](../config/performance.php), [AppServiceProvider.php](../app/Providers/AppServiceProvider.php)

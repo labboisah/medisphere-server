@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Livewire\Pharmacy\{ServiceManager, TransactionWorkspace};
+use App\Http\Controllers\Pharmacy\FinanceController;
 use App\Models\{Bill, Department, Medicine, MedicineBatch, Payment, PaymentMethod, PharmacyService, Role, Service, StockTransaction, User};
 use App\Services\PharmacyCheckout;
+use Illuminate\Http\Request;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\{DB, Schema};
 use Illuminate\Validation\ValidationException;
@@ -22,20 +24,23 @@ class PharmacyServicesTest extends TestCase
         Schema::create('roles', function (Blueprint $t) { $t->id(); $t->string('name'); $t->timestamps(); });
         Schema::create('role_user', function (Blueprint $t) { $t->unsignedBigInteger('user_id'); $t->unsignedBigInteger('role_id'); });
         Schema::create('medicines', function (Blueprint $t) { $t->id(); $t->string('name'); $t->timestamps(); });
-        Schema::create('medicine_batches', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('medicine_id'); $t->string('batch_number'); $t->date('expiry_date'); $t->integer('quantity_remaining'); $t->decimal('selling_price', 12, 2); $t->timestamps(); });
+        Schema::create('medicine_batches', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('medicine_id'); $t->string('batch_number'); $t->date('expiry_date'); $t->integer('quantity_remaining'); $t->decimal('selling_price', 12, 2); $t->decimal('purchase_price', 12, 2)->nullable(); $t->timestamps(); });
         Schema::create('services', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('department_id')->nullable(); $t->string('code')->unique(); $t->string('name'); $t->text('description')->nullable(); $t->decimal('price', 10, 2); $t->string('category')->nullable(); $t->boolean('is_active')->default(true); $t->softDeletes(); $t->timestamps(); });
         Schema::create('payment_methods', function (Blueprint $t) { $t->id(); $t->string('name'); $t->boolean('is_active'); $t->timestamps(); });
         Schema::create('stock_transactions', function (Blueprint $t) { $t->id(); $t->decimal('total_amount', 15, 2); $t->string('type'); $t->unsignedBigInteger('created_by'); $t->string('reference')->nullable(); $t->unsignedBigInteger('bill_id')->nullable(); $t->unsignedBigInteger('payment_id')->nullable(); $t->timestamps(); });
-        Schema::create('stock_transaction_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('transaction_id'); $t->unsignedBigInteger('medicine_batch_id'); $t->integer('quantity'); $t->decimal('price', 12, 2); $t->decimal('subtotal', 15, 2); $t->timestamps(); });
-        Schema::create('pharmacy_dispenses', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('medicine_batch_id'); $t->string('type'); $t->integer('quantity'); $t->string('reference'); $t->unsignedBigInteger('created_by'); $t->timestamps(); });
+        Schema::create('stock_transaction_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('transaction_id'); $t->unsignedBigInteger('medicine_batch_id'); $t->unsignedBigInteger('prescription_item_id')->nullable(); $t->integer('quantity'); $t->decimal('price', 12, 2); $t->decimal('subtotal', 15, 2); $t->timestamps(); });
+        Schema::create('pharmacy_dispenses', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('medicine_batch_id'); $t->unsignedBigInteger('prescription_item_id')->nullable(); $t->string('type'); $t->integer('quantity'); $t->string('reference'); $t->unsignedBigInteger('created_by'); $t->timestamps(); });
         Schema::create('bills', function (Blueprint $t) {
-            $t->id(); foreach (['walkin_id', 'department_id', 'issued_by'] as $c) $t->unsignedBigInteger($c)->nullable();
+            $t->id(); foreach (['walkin_id', 'patient_visit_id', 'department_id', 'issued_by'] as $c) $t->unsignedBigInteger($c)->nullable();
             $t->string('bill_number')->unique(); $t->text('service_description'); $t->decimal('amount', 12, 2); $t->decimal('due_amount', 12, 2); $t->string('status'); $t->dateTime('issued_date'); $t->dateTime('due_date'); $t->text('notes')->nullable(); $t->softDeletes(); $t->timestamps();
         });
         Schema::create('payments', function (Blueprint $t) {
             $t->id(); $t->string('payment_id')->unique(); $t->decimal('amount', 12, 2); foreach (['bill_id', 'paid_by', 'payment_method_id'] as $c) $t->unsignedBigInteger($c);
             $t->string('reference_number')->nullable(); $t->string('status'); $t->text('notes'); $t->dateTime('payment_date'); $t->dateTime('completed_at')->nullable(); $t->softDeletes(); $t->timestamps();
         });
+        Schema::create('prescriptions', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('patient_visit_id')->nullable(); $t->unsignedBigInteger('prescribe_by')->nullable(); $t->string('status')->default('submitted'); $t->timestamps(); });
+        Schema::create('prescription_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('prescription_id'); $t->unsignedBigInteger('medicine_id'); $t->unsignedBigInteger('route_id')->nullable(); $t->string('dosage'); $t->string('period'); $t->string('duration'); $t->string('medication_status')->nullable(); $t->timestamps(); });
+        (require database_path('migrations/2026_12_15_000001_create_pharmacy_refund_tables.php'))->up();
         (require database_path('migrations/2026_03_09_184420_create_walkin_patients_table.php'))->up();
         (require database_path('migrations/2026_09_28_000001_add_pharmacy_services.php'))->up();
         (require database_path('migrations/2026_10_09_000001_add_general_services_to_pharmacy_service_items.php'))->up();
@@ -163,6 +168,103 @@ class PharmacyServicesTest extends TestCase
         $this->assertFalse(PharmacyService::find(1)->is_active);
     }
 
+    public function test_pharmacy_head_can_record_partial_refund_and_original_payment_is_preserved(): void
+    {
+        $transaction = $this->checkout([$this->medicineItem()]);
+        $item = $transaction->stockTransactionItems->first();
+        $head = $this->user('head_of_pharmacy');
+        $head->email_verified_at = now();
+        $this->mock(\App\Services\SidebarService::class, function ($mock) {
+            $mock->shouldReceive('groupsFor')->andReturn([]);
+            $mock->shouldReceive('canShowActivities')->andReturn(false);
+        });
+
+        $this->actingAs($head)
+            ->post(route('pharmacy.refunds.store'), [
+                'bill_id' => $transaction->bill_id,
+                'items' => [$item->id => 1],
+                'reason' => 'Returned unopened medicine',
+            ])
+            ->assertRedirect(route('pharmacy.refunds.index', ['bill_number' => $transaction->bill->bill_number]));
+
+        $refund = \App\Models\PharmacyRefund::firstOrFail();
+        $this->assertSame(120.0, (float) $refund->amount);
+        $this->assertSame(240.0, (float) $transaction->payment->fresh()->amount);
+        $this->assertSame(9, MedicineBatch::find(1)->quantity_remaining);
+        $this->assertDatabaseHas('pharmacy_refund_items', [
+            'pharmacy_refund_id' => $refund->id,
+            'stock_transaction_item_id' => $item->id,
+            'quantity' => 1,
+            'subtotal' => 120,
+        ]);
+        $this->assertDatabaseHas('pharmacy_dispenses', [
+            'type' => 'return',
+            'quantity' => 1,
+            'reference' => $refund->refund_number,
+        ]);
+
+        $this->actingAs($head)
+            ->get(route('pharmacy.refunds.index', ['bill_number' => $transaction->bill->bill_number]))
+            ->assertOk()
+            ->assertSee($refund->refund_number)
+            ->assertSee('net collected')
+            ->assertSee('120.00');
+    }
+
+    public function test_only_pharmacy_head_can_access_refunds_and_item_quantity_cannot_be_over_refunded(): void
+    {
+        $transaction = $this->checkout([$this->medicineItem()]);
+        $item = $transaction->stockTransactionItems->first();
+        $technician = $this->user('pharmacy_technician');
+        $technician->email_verified_at = now();
+        $this->actingAs($technician)->get(route('pharmacy.refunds.index'))->assertForbidden();
+
+        $otherDepartmentHead = $this->user('head_of_department', 2);
+        $otherDepartmentHead->email_verified_at = now();
+        $this->actingAs($otherDepartmentHead)->get(route('pharmacy.refunds.index'))->assertForbidden();
+
+        $head = $this->user('head_of_pharmacy');
+        $head->email_verified_at = now();
+        $this->actingAs($head)->from(route('pharmacy.refunds.index', ['bill_number' => $transaction->bill->bill_number]))
+            ->post(route('pharmacy.refunds.store'), [
+                'bill_id' => $transaction->bill_id,
+                'items' => [$item->id => 3],
+                'reason' => 'Return exceeds original quantity',
+            ])
+            ->assertSessionHasErrors("items.{$item->id}");
+
+        $this->assertDatabaseCount('pharmacy_refunds', 0);
+        $this->assertSame(8, MedicineBatch::find(1)->quantity_remaining);
+    }
+
+    public function test_pharmacy_financial_report_nets_refunds_and_recovers_returned_stock_cost(): void
+    {
+        $transaction = $this->checkout([$this->medicineItem()]);
+        DB::table('medicine_batches')->where('id', 1)->update(['purchase_price' => 50]);
+        $item = $transaction->stockTransactionItems->first();
+        $head = $this->user('head_of_pharmacy');
+        $head->email_verified_at = now();
+
+        $this->actingAs($head)->post(route('pharmacy.refunds.store'), [
+            'bill_id' => $transaction->bill_id,
+            'items' => [$item->id => 1],
+            'reason' => 'Returned unopened medicine',
+        ])->assertRedirect();
+
+        $data = app(FinanceController::class)->report(Request::create('/pharmacy/finance/report', 'GET', [
+            'from' => today()->toDateString(),
+            'to' => today()->toDateString(),
+        ]))->getData();
+
+        $this->assertSame(240.0, $data['summary']['payments']);
+        $this->assertSame(120.0, $data['summary']['refunds']);
+        $this->assertSame(120.0, $data['summary']['net_payments']);
+        $this->assertSame(50.0, $data['summary']['cost']);
+        $this->assertSame(70.0, $data['summary']['profit']);
+        $this->assertSame(70.0, $data['dailyProfit']->first()['value']);
+        $this->assertSame(1, $data['topMedicines']->first()['quantity']);
+    }
+
     public function test_medicine_only_checkout_still_allows_anonymous_walk_in(): void
     {
         $tx = $this->checkout([$this->medicineItem()], '');
@@ -202,6 +304,63 @@ class PharmacyServicesTest extends TestCase
             ->assertSet('cart', [])->assertDispatched('print-pharmacy-thermal');
         $this->assertDatabaseCount('payments', 1);
         $this->assertSame(620.0, (float) Payment::first()->amount);
+    }
+
+    public function test_prescription_checkout_includes_additional_medicine_in_the_same_bill_and_payment(): void
+    {
+        Medicine::create(['name' => 'Additional medicine']);
+        MedicineBatch::create([
+            'medicine_id' => 2,
+            'batch_number' => 'OTC-1',
+            'expiry_date' => today()->addYear(),
+            'quantity_remaining' => 4,
+            'selling_price' => 50,
+        ]);
+        DB::table('prescriptions')->insert([
+            'id' => 1,
+            'status' => 'submitted',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('prescription_items')->insert([
+            'id' => 1,
+            'prescription_id' => 1,
+            'medicine_id' => 1,
+            'dosage' => '1 tablet',
+            'period' => 'daily',
+            'duration' => '1 day',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Livewire::test(\App\Livewire\Pharmacy\PrescriptionDispenseWorkspace::class, [
+            'prescription' => \App\Models\Prescription::findOrFail(1),
+        ])
+            ->set('extraBatchId', '2')
+            ->set('extraQuantity', 2)
+            ->call('addExtraMedicine')
+            ->call('dispense')
+            ->assertHasNoErrors()
+            ->assertDispatched('print-prescription-dispense-receipt');
+
+        $this->assertDatabaseCount('bills', 1);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('stock_transactions', 1);
+        $this->assertDatabaseHas('bills', ['amount' => 220, 'status' => 'paid']);
+        $this->assertDatabaseHas('payments', ['bill_id' => 1, 'amount' => 220, 'status' => 'completed']);
+        $this->assertDatabaseHas('stock_transaction_items', [
+            'medicine_batch_id' => 1,
+            'prescription_item_id' => 1,
+            'quantity' => 1,
+        ]);
+        $this->assertDatabaseHas('stock_transaction_items', [
+            'medicine_batch_id' => 2,
+            'prescription_item_id' => null,
+            'quantity' => 2,
+        ]);
+        $this->assertDatabaseHas('medicine_batches', ['id' => 1, 'quantity_remaining' => 9]);
+        $this->assertDatabaseHas('medicine_batches', ['id' => 2, 'quantity_remaining' => 2]);
+        $this->assertDatabaseHas('prescriptions', ['id' => 1, 'status' => 'paid']);
     }
 
     public function test_general_catalog_services_appear_and_can_be_charged_in_pharmacy_transactions(): void

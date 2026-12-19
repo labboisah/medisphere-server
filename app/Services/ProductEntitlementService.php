@@ -20,6 +20,10 @@ final class ProductEntitlementService implements EntitlementLimitProvider, Modul
      */
     public function moduleDecision(string $module): array
     {
+        if (config('performance.request_trace_enabled', false)) {
+            app(RequestPerformanceTrace::class)->recordModuleDecision($module);
+        }
+
         $grantKey = config("entitlement_framework.module_capabilities.{$module}");
         if (! is_string($grantKey)) {
             return $this->decision($module, null, [
@@ -164,6 +168,10 @@ final class ProductEntitlementService implements EntitlementLimitProvider, Modul
      */
     public function limit(string $grantKey): array
     {
+        if (config('performance.request_trace_enabled', false)) {
+            app(RequestPerformanceTrace::class)->recordLimitDecision($grantKey);
+        }
+
         return $this->cache->limitGrant($grantKey);
     }
 

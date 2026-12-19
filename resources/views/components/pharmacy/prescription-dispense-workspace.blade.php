@@ -39,6 +39,83 @@
                         <tfoot class="bg-med-canvas"><tr><th colspan="5" class="px-4 py-3 text-right text-med-ink">Amount to Collect</th><th class="px-4 py-3 text-right text-med-ink">&#8358;{{ number_format($selectedTotal, 2) }}</th></tr></tfoot>
                     </x-ui.table>
                 </x-ui.card>
+
+                <x-ui.card title="Additional Medicines" subtitle="Add other in-stock medicines to this same bill and payment.">
+                    <div class="grid gap-3 md:grid-cols-12 md:items-end">
+                        <div class="md:col-span-6">
+                            <label class="mb-1 block text-sm font-medium text-med-ink">Search medicine or batch</label>
+                            <input type="search" class="mf-focus w-full rounded-md border border-med-line px-3 py-2 text-sm text-med-ink shadow-sm"
+                                   wire:model.live.debounce.300ms="extraSearch"
+                                   placeholder="Medicine, generic name, manufacturer or batch" @disabled($isPaid)>
+                        </div>
+                        <div class="md:col-span-4">
+                            <label class="mb-1 block text-sm font-medium text-med-ink">Available stock</label>
+                            <select class="mf-focus w-full rounded-md border border-med-line px-3 py-2 text-sm text-med-ink shadow-sm @error('extraBatchId') border-red-500 @enderror"
+                                    wire:model="extraBatchId" @disabled($isPaid)>
+                                <option value="">Select medicine</option>
+                                @foreach($extraBatches as $batch)
+                                    <option value="{{ $batch->id }}">
+                                        {{ $batch->medicine?->name }} ({{ $batch->batch_number }}) -
+                                        {{ $batch->quantity_remaining }} available at &#8358;{{ number_format($batch->selling_price, 2) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('extraBatchId')<p class="mt-1 text-sm text-med-danger">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="mb-1 block text-sm font-medium text-med-ink">Quantity</label>
+                            <input type="number" min="1" class="mf-focus w-full rounded-md border border-med-line px-3 py-2 text-right text-sm text-med-ink shadow-sm @error('extraQuantity') border-red-500 @enderror"
+                                   wire:model="extraQuantity" @disabled($isPaid)>
+                            @error('extraQuantity')<p class="mt-1 text-sm text-med-danger">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="md:col-span-12">
+                            <x-ui.button type="button" variant="secondary" wire:click="addExtraMedicine" :disabled="$isPaid">
+                                <i class="bi bi-plus-lg"></i>Add Medicine
+                            </x-ui.button>
+                        </div>
+                    </div>
+
+                    @if($extraRows->isNotEmpty())
+                        <div class="mt-5">
+                            <x-ui.table class="shadow-none">
+                                <thead class="bg-med-canvas text-left text-xs font-semibold uppercase text-med-muted">
+                                    <tr>
+                                        <th class="px-4 py-3">Additional medicine</th>
+                                        <th class="px-4 py-3 text-right">Quantity</th>
+                                        <th class="px-4 py-3 text-right">Unit price</th>
+                                        <th class="px-4 py-3 text-right">Amount</th>
+                                        <th class="px-4 py-3"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-med-line bg-white">
+                                    @foreach($extraRows as $index => $item)
+                                        <tr wire:key="extra-medicine-{{ $item['batch_id'] }}">
+                                            <td class="px-4 py-3 font-medium text-med-ink">
+                                                {{ $item['medicine'] }} <span class="text-sm text-med-muted">({{ $item['batch_number'] }})</span>
+                                            </td>
+                                            <td class="px-4 py-3 text-right">
+                                                <input type="number" min="1" max="{{ $item['available'] }}"
+                                                       class="mf-focus ml-auto block w-24 rounded-md border border-med-line px-3 py-2 text-right text-sm text-med-ink shadow-sm"
+                                                       wire:model.live="extraItems.{{ $index }}.quantity" @disabled($isPaid)>
+                                            </td>
+                                            <td class="px-4 py-3 text-right text-med-ink">&#8358;{{ number_format($item['price'], 2) }}</td>
+                                            <td class="px-4 py-3 text-right font-semibold text-med-ink">&#8358;{{ number_format($item['subtotal'], 2) }}</td>
+                                            <td class="px-4 py-3 text-right">
+                                                <button type="button" class="mf-focus rounded-md border border-red-200 px-2 py-1 text-sm text-med-danger hover:bg-red-50"
+                                                        wire:click="removeExtraMedicine({{ $index }})" @disabled($isPaid)
+                                                        aria-label="Remove {{ $item['medicine'] }}">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </x-ui.table>
+                        </div>
+                    @else
+                        <p class="mt-4 text-sm text-med-muted">No additional medicines added.</p>
+                    @endif
+                </x-ui.card>
             </div>
 
             <div class="space-y-6 xl:col-span-4">
@@ -47,6 +124,7 @@
                         <x-ui.select label="Payment Method" wire:model="paymentMethodId" name="paymentMethodId" :disabled="$isPaid"><option value="">Select method</option>@foreach($paymentMethods as $method)<option value="{{ $method->id }}">{{ $method->name }}</option>@endforeach</x-ui.select>
                         <x-ui.input label="Reference" wire:model="referenceNumber" placeholder="Optional POS/transfer reference" :disabled="$isPaid" />
                         @error('selected')<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-med-danger">{{ $message }}</div>@enderror
+                        @error('extraItems')<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-med-danger">{{ $message }}</div>@enderror
                         <x-ui.button type="button" class="w-full" wire:click="dispense" wire:loading.attr="disabled" :disabled="$isPaid"><span wire:loading.remove wire:target="dispense">{{ $isPaid ? 'Already Paid' : 'Record Payment & Dispense' }}</span><span wire:loading wire:target="dispense">Saving...</span></x-ui.button>
                     </div>
                 </x-ui.card>
@@ -94,7 +172,24 @@
                 <div class="divider"></div>
                 <p><strong>Receipt:</strong> {{ $receiptTransaction->payment?->payment_id }}</p><p><strong>Bill:</strong> {{ $receiptTransaction->bill?->bill_number }}</p><p><strong>Patient:</strong> {{ $patient?->demographic?->full_name ?? 'N/A' }}</p><p><strong>Hospital No:</strong> {{ $patient?->hospital_number ?? 'N/A' }}</p><p><strong>Method:</strong> {{ $receiptTransaction->payment?->paymentMethod?->name ?? 'N/A' }}</p>
                 <div class="divider"></div>
-                <table>@foreach($receiptTransaction->stockTransactionItems as $item)<tr><td>{{ \Illuminate\Support\Str::limit($item->medicineBatch?->medicine?->name ?? 'N/A', 20) }}</td><td class="text-right">{{ $item->quantity }} x {{ number_format($item->price, 2) }}</td></tr><tr><td class="small">{{ $item->prescriptionItem?->dosage }} | {{ $item->prescriptionItem?->duration }}</td><td class="text-right">{{ number_format($item->subtotal, 2) }}</td></tr>@endforeach</table>
+                <table>
+                    @foreach($receiptTransaction->stockTransactionItems as $item)
+                        <tr>
+                            <td>{{ \Illuminate\Support\Str::limit($item->medicineBatch?->medicine?->name ?? 'N/A', 20) }}</td>
+                            <td class="text-right">{{ $item->quantity }} x {{ number_format($item->price, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="small">
+                                @if($item->prescriptionItem)
+                                    {{ $item->prescriptionItem->dosage }} | {{ $item->prescriptionItem->duration }}
+                                @else
+                                    Additional medicine
+                                @endif
+                            </td>
+                            <td class="text-right">{{ number_format($item->subtotal, 2) }}</td>
+                        </tr>
+                    @endforeach
+                </table>
                 <div class="divider"></div><p><strong>Total Paid:</strong> {{ number_format($receiptTransaction->payment?->amount ?? 0, 2) }}</p><p><strong>Served By:</strong> {{ $receiptTransaction->createdBy?->name ?? 'System' }}</p><div class="divider"></div><p class="text-center">Thank you.</p>
             </div>
         </div>
