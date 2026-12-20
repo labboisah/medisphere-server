@@ -32,6 +32,19 @@ This trace provides a baseline for Phase 1 below. It does not measure browser re
 
 **Client trial:** collect a short sample from a login, dashboard, one mapped module page, one Livewire update, and (in a controlled test deployment) a request when verification is due. Include the matching trace entries and approximate browser-visible times when reporting results. Turn tracing off after collection; it logs one info entry per handled request.
 
+### Client sample received and first optimization
+
+A client sent these local traces on 20 December 2026:
+
+- `dashboard`: 28,570 ms application pipeline, 13,494 database queries totaling 10,203 ms, 8,896 license-state reads, 2,967 deployment-profile reads, 2,964 module-decision calls across 20 unique modules, and no remote verification request.
+- `branding.logo`: 186 ms application pipeline, 25 database queries totaling 26 ms, 15 license-state reads, five deployment-profile reads, five module-decision calls for one unique module, and no remote verification request.
+
+This confirms repeated **local** entitlement/license-state work, not a slow KernelBridge call, as a major contributor in these samples. The middleware timing values in these original records include downstream request processing and are not exclusive middleware costs; the implementation has since been corrected to stop timing before calling the next middleware. Cumulative database time is about 10.2 seconds of the 28.6-second dashboard pipeline; the rest still needs profiling.
+
+The first optimization is now implemented: `ProductEntitlementService` is request-scoped and memoizes each module decision by module key for the current request. License-state or deployment-profile saves/deletes clear the memoized decisions. New HTTP requests, including Livewire requests, receive fresh service state. The trace now distinguishes module-decision invocations, actual evaluations, and cache hits.
+
+The client needs to deploy this change before comparing traces. Expected evidence is a large reduction in license-state/profile query counts on repeated module checks, with the same route outcomes and a fresh evaluation on the next request. Do not infer the final latency improvement until measured. If total dashboard time remains high, investigate the remaining database queries and rendering costs separately.
+
 ## Findings
 
 ### 1. License verification is invoked on eligible requests
@@ -53,7 +66,7 @@ Relevant code: [bootstrap/app.php](../bootstrap/app.php), [EnsureCentralLicense.
 
 `LicenseCacheService::state()` uses `firstOrCreate` against the local license-state table. `hasUsableLicense()` checks deployment-profile readiness, loads state, and validates status, expiry/offline grace, configuration fingerprint, signature, and installation binding. `entitlementDecision()` loads state and calls `hasUsableLicense()` as part of its decision.
 
-Consequently, a request that enters both license middleware and a module-mapped route can reload and revalidate the same local state multiple times. `ProductEntitlementService` has no general request-wide result cache. `SidebarService` has per-instance caches while it renders a sidebar, but those do not share results with middleware or other service instances.
+Consequently, before the first optimization, a request entering both license middleware and module-mapped routes could reload and revalidate the same local state multiple times. The current checkout now memoizes module decisions per request; repeated profile/state checks that happen outside those module decisions may still remain. `SidebarService` also has per-instance caches while rendering a sidebar, but these do not share results with middleware or other service instances.
 
 This work is local database and validation work, not necessarily a remote licensing API call. It can still add latency, particularly when the database is slow.
 
@@ -126,14 +139,14 @@ Usage limits remain enforced at the relevant write boundary, with their transact
 
 **Exit criteria:** identify how many state/profile reads and entitlement decisions occur per request, how often remote calls occur, and which route/query contributes most to latency.
 
-### Phase 2 — Add request-scoped reuse
+### Phase 2 — Add request-scoped reuse (module-decision slice implemented)
 
-Implement a request-scoped licensing/entitlement context, preferably through a supported extension to the KernelBridge package or a product adapter that uses package-supported APIs.
+The first slice is implemented in the application adapter. `ProductEntitlementService` is a Laravel scoped service and memoizes resolved module decisions by module key. License-state and deployment-profile saves/deletes flush that memo. Request-trace metrics report decision invocations, evaluations, and cache hits.
 
 - Use Laravel's request-scoped lifecycle, not a process-wide singleton or persistent shared cache. Confirm that long-running workers reset the context between requests.
-- Reuse license state/usability and deployment-profile validation within one request.
-- Memoize entitlement decisions by stable grant key (and any relevant installation context) for the duration of that request. Build module decisions from the validated snapshot through the existing trusted package code; do not create a second signature-validation implementation.
-- Ensure successful refresh, activation, rejection, or deactivation invalidates any request-local state before later checks in the same request.
+- The implemented cache memoizes module decisions by stable module key, using the existing package grant and signature-validation code. It does not duplicate signature validation or cache raw license validity.
+- License-state and deployment-profile model saves/deletes invalidate cached module decisions, including refresh, activation, rejection, and deactivation paths that persist state.
+- Reuse license-state/usability and deployment-profile validation within one request only if subsequent client measurements show these uncached reads remain material. Prefer a supported package extension or adapter that does not shadow signed snapshot validation.
 - Keep time-sensitive validity rules correct at request start and avoid extending expiry/offline grace through memoization.
 - Ensure Livewire's subsequent HTTP requests perform fresh checks while reusing decisions within each individual update request.
 - Prefer upstream package changes over editing `vendor/` files. The package currently exposes state/grant helpers that issue their own state reads; app-only memoization may reduce duplicate module decisions without removing all package-internal reads. Measure both before and after.

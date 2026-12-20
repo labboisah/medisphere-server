@@ -22,19 +22,27 @@ class EnsureCentralLicense
         }
 
         $startedAt = hrtime(true);
+        $response = null;
 
         try {
-            return $this->handleRequest($request, $next);
+            $response = $this->prepareResponse($request);
         } finally {
             app(RequestPerformanceTrace::class)->recordMiddlewareDuration('central_license', hrtime(true) - $startedAt);
         }
+
+        return $response ?? $next($request);
     }
 
     private function handleRequest(Request $request, Closure $next): Response
     {
+        return $this->prepareResponse($request) ?? $next($request);
+    }
+
+    private function prepareResponse(Request $request): ?Response
+    {
         if (! config('central_licensing.enabled')
             || $request->is('license', 'license/*', 'login', 'logout', 'forgot-password', 'reset-password/*', 'up', 'installation/setup', 'branding/*')) {
-            return $next($request);
+            return null;
         }
         $cache = app(LicenseCacheService::class);
         $verificationFailure = null;
@@ -77,6 +85,6 @@ class EnsureCentralLicense
             return redirect()->route('installation.setup');
         }
 
-        return $next($request);
+        return null;
     }
 }

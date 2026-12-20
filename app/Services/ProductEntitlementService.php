@@ -13,6 +13,8 @@ use KernelBridge\LicensingClient\Services\LicenseCacheService;
 
 final class ProductEntitlementService implements EntitlementLimitProvider, ModuleEntitlementProvider
 {
+    private array $moduleDecisions = [];
+
     public function __construct(private readonly LicenseCacheService $cache) {}
 
     /**
@@ -20,10 +22,34 @@ final class ProductEntitlementService implements EntitlementLimitProvider, Modul
      */
     public function moduleDecision(string $module): array
     {
+        $grantKey = config("entitlement_framework.module_capabilities.{$module}");
+        $cacheKey = implode('|', [
+            $module,
+            $this->strictEnforcementEnabled() ? 'strict' : 'legacy',
+            is_string($grantKey) ? $grantKey : '',
+        ]);
+        $cacheHit = array_key_exists($cacheKey, $this->moduleDecisions);
         if (config('performance.request_trace_enabled', false)) {
-            app(RequestPerformanceTrace::class)->recordModuleDecision($module);
+            app(RequestPerformanceTrace::class)->recordModuleDecision($module, $cacheHit);
         }
 
+        if ($cacheHit) {
+            return $this->moduleDecisions[$cacheKey];
+        }
+
+        return $this->moduleDecisions[$cacheKey] = $this->resolveModuleDecision($module);
+    }
+
+    public function forgetModuleDecisions(): void
+    {
+        $this->moduleDecisions = [];
+    }
+
+    /**
+     * @return array{allowed: bool, status: string, module: string, grant_key: string|null, source: string|null, entitlement_revision: int|null, catalog_revision: int|null, source_revision: int|null, snapshot_age_seconds: int|null}
+     */
+    private function resolveModuleDecision(string $module): array
+    {
         $grantKey = config("entitlement_framework.module_capabilities.{$module}");
         if (! is_string($grantKey)) {
             return $this->decision($module, null, [

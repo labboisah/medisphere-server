@@ -13,6 +13,8 @@ use App\Models\Role;
 use App\Models\Permission;
 use App\Models\TemporaryPermission;
 use App\Services\RequestPerformanceTrace;
+use KernelBridge\LicensingClient\Models\DeploymentProfile as KernelBridgeDeploymentProfile;
+use KernelBridge\LicensingClient\Models\LicenseState;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Client\Events\ConnectionFailed;
@@ -31,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(EntitlementLimitProvider::class, ProductEntitlementService::class);
         $this->app->bind(ModuleEntitlementProvider::class, ProductEntitlementService::class);
+        $this->app->scoped(ProductEntitlementService::class);
         $this->app->scoped(RequestPerformanceTrace::class);
     }
 
@@ -79,6 +82,16 @@ class AppServiceProvider extends ServiceProvider
                 );
             });
         }
+
+        $forgetModuleDecisions = static function (): void {
+            if (app()->resolved(ProductEntitlementService::class)) {
+                app(ProductEntitlementService::class)->forgetModuleDecisions();
+            }
+        };
+        LicenseState::saved($forgetModuleDecisions);
+        LicenseState::deleted($forgetModuleDecisions);
+        KernelBridgeDeploymentProfile::saved($forgetModuleDecisions);
+        KernelBridgeDeploymentProfile::deleted($forgetModuleDecisions);
 
         \Livewire\Livewire::addPersistentMiddleware([
             \App\Http\Middleware\CheckRole::class,

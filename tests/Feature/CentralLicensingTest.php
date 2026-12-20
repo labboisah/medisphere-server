@@ -352,6 +352,32 @@ class CentralLicensingTest extends TestCase
         $this->assertSame('missing_capability', $response->getData(true)['error']['code']);
     }
 
+    public function test_module_decisions_are_reused_within_the_request_and_cleared_when_license_state_changes(): void
+    {
+        $this->activateWithFramework([
+            'medisphere.module.pharmacy' => ['type' => 'capability', 'enabled' => true],
+        ], ['pharmacy']);
+
+        $entitlements = app(ProductEntitlementService::class);
+        $this->assertSame($entitlements, app(ProductEntitlementService::class));
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $allowedDecision = $entitlements->moduleDecision('pharmacy');
+        $queryCountAfterFirstDecision = count(DB::getQueryLog());
+        $this->assertTrue($allowedDecision['allowed']);
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->assertSame($allowedDecision, app(ProductEntitlementService::class)->moduleDecision('pharmacy'));
+        }
+
+        $this->assertSame($queryCountAfterFirstDecision, count(DB::getQueryLog()));
+
+        $this->activateWithFramework([], ['pharmacy']);
+        $this->assertFalse(app(ProductEntitlementService::class)->moduleDecision('pharmacy')['allowed']);
+    }
+
     public function test_strict_permission_and_role_checks_require_signed_capabilities(): void
     {
         config(['entitlement_framework.strict_enforcement' => true]);

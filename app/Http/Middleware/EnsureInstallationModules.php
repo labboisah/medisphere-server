@@ -18,15 +18,23 @@ class EnsureInstallationModules
         }
 
         $startedAt = hrtime(true);
+        $response = null;
 
         try {
-            return $this->handleRequest($request, $next);
+            $response = $this->prepareResponse($request);
         } finally {
             app(RequestPerformanceTrace::class)->recordMiddlewareDuration('installation_modules', hrtime(true) - $startedAt);
         }
+
+        return $response ?? $next($request);
     }
 
     private function handleRequest(Request $request, Closure $next): Response
+    {
+        return $this->prepareResponse($request) ?? $next($request);
+    }
+
+    private function prepareResponse(Request $request): ?Response
     {
         $finance = app(PackageFinanceAccess::class);
         if ($finance->matches($request->route()?->getName())) {
@@ -46,6 +54,6 @@ class EnsureInstallationModules
             abort(403, $message);
         }
 
-        return $next($request);
+        return null;
     }
 }

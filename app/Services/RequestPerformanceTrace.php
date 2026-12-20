@@ -27,6 +27,10 @@ final class RequestPerformanceTrace
 
     private int $moduleDecisionCount = 0;
 
+    private int $moduleDecisionEvaluationCount = 0;
+
+    private int $moduleDecisionCacheHitCount = 0;
+
     private array $modulesDecided = [];
 
     private int $limitDecisionCount = 0;
@@ -86,7 +90,7 @@ final class RequestPerformanceTrace
         }
     }
 
-    public function recordModuleDecision(string $module): void
+    public function recordModuleDecision(string $module, bool $cacheHit = false): void
     {
         if (! $this->active) {
             return;
@@ -94,6 +98,11 @@ final class RequestPerformanceTrace
 
         $this->moduleDecisionCount++;
         $this->modulesDecided[$module] = true;
+        if ($cacheHit) {
+            $this->moduleDecisionCacheHitCount++;
+        } else {
+            $this->moduleDecisionEvaluationCount++;
+        }
     }
 
     public function recordLimitDecision(string $grantKey): void
@@ -174,6 +183,8 @@ final class RequestPerformanceTrace
             'deployment_profile_query_count' => $this->deploymentProfileQueryCount,
             'middleware_time_ms' => $this->middlewareTimeMs,
             'module_decision_count' => $this->moduleDecisionCount,
+            'module_decision_evaluation_count' => $this->moduleDecisionEvaluationCount,
+            'module_decision_cache_hit_count' => $this->moduleDecisionCacheHitCount,
             'unique_module_decision_count' => count($this->modulesDecided),
             'limit_decision_count' => $this->limitDecisionCount,
             'unique_limit_decision_count' => count($this->limitsDecided),
@@ -215,6 +226,8 @@ final class RequestPerformanceTrace
         $this->deploymentProfileQueryCount = 0;
         $this->middlewareTimeMs = [];
         $this->moduleDecisionCount = 0;
+        $this->moduleDecisionEvaluationCount = 0;
+        $this->moduleDecisionCacheHitCount = 0;
         $this->modulesDecided = [];
         $this->limitDecisionCount = 0;
         $this->limitsDecided = [];

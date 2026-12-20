@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureCentralLicense;
+use App\Http\Middleware\EnsureInstallationModules;
 use App\Services\RequestPerformanceTrace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +27,7 @@ class RequestPerformanceTraceTest extends TestCase
         $trace->recordDatabaseQuery('select * from users where email = ?', 4);
         $trace->recordMiddlewareDuration('central_license', 2_500_000);
         $trace->recordModuleDecision('pharmacy');
-        $trace->recordModuleDecision('pharmacy');
+        $trace->recordModuleDecision('pharmacy', cacheHit: true);
         $trace->recordLimitDecision('medisphere.limit.max_users');
         $trace->verificationRequestStarted('POST', 'https://licensing.test/api/v1/installations/verify');
         usleep(1000);
@@ -50,6 +52,8 @@ class RequestPerformanceTraceTest extends TestCase
                     && $context['database_slow_query_count'] === 1
                     && $context['license_state_query_count'] === 1
                     && $context['module_decision_count'] === 2
+                    && $context['module_decision_evaluation_count'] === 1
+                    && $context['module_decision_cache_hit_count'] === 1
                     && $context['unique_module_decision_count'] === 1
                     && $context['limit_decision_count'] === 1
                     && $context['verification_http_attempt_count'] === 2
@@ -72,5 +76,35 @@ class RequestPerformanceTraceTest extends TestCase
         $trace->finish(Request::create('/up'), new Response('', 200));
 
         Log::shouldNotHaveReceived('info');
+    }
+
+    public function test_middleware_timings_exclude_time_spent_in_downstream_response(): void
+    {
+        config([
+            'performance.request_trace_enabled' => true,
+            'central_licensing.enabled' => true,
+        ]);
+        Log::spy();
+
+        $trace = app(RequestPerformanceTrace::class);
+        $trace->start();
+        $request = Request::create('/login');
+        $next = static function () {
+            usleep(100_000);
+
+            return new Response('', 200);
+        };
+
+        (new EnsureCentralLicense)->handle($request, $next);
+        (new EnsureInstallationModules)->handle($request, $next);
+        $trace->finish($request, new Response('', 200));
+
+        Log::shouldHaveReceived('info')
+            ->once()
+            ->with('medisphere.performance.request', \Mockery::on(function (array $context): bool {
+                return $context['middleware_time_ms']['central_license'] < 50
+                    && $context['middleware_time_ms']['installation_modules'] < 50
+                    && $context['application_pipeline_duration_ms'] >= 200;
+            }));
     }
 }
