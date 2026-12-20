@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('visits:close-expired')->hourly();
+Schedule::command('performance:prune')->daily()->withoutOverlapping();
 
 
 

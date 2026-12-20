@@ -23,6 +23,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,41 +45,77 @@ class AppServiceProvider extends ServiceProvider
     {
         $slowQueryThreshold = (int) config('performance.database_query_threshold_ms', 0);
         $requestTraceEnabled = (bool) config('performance.request_trace_enabled', false);
+        $databaseTraceEnabled = $requestTraceEnabled && (bool) config('performance.trace_include_database', true);
+        $safeMonitor = static function (callable $callback, string $event): void {
+            try {
+                $callback();
+            } catch (Throwable $exception) {
+                try {
+                    Log::warning($event, ['exception' => $exception::class]);
+                } catch (Throwable) {
+                    // Monitoring must not interrupt application work if its logging backend is unavailable.
+                }
+            }
+        };
 
         if ($slowQueryThreshold > 0 || $requestTraceEnabled) {
-            DB::listen(static function (QueryExecuted $query) use ($slowQueryThreshold, $requestTraceEnabled): void {
-                if ($requestTraceEnabled) {
-                    app(RequestPerformanceTrace::class)->recordDatabaseQuery($query->sql, $query->time);
+            DB::listen(static function (QueryExecuted $query) use ($slowQueryThreshold, $databaseTraceEnabled, $safeMonitor): void {
+                if ($databaseTraceEnabled) {
+                    $safeMonitor(
+                        static fn () => app(RequestPerformanceTrace::class)->recordDatabaseQuery($query->sql, $query->time),
+                        'medisphere.performance.query_trace_failed',
+                    );
                 }
 
                 if ($slowQueryThreshold > 0 && $query->time >= $slowQueryThreshold) {
-                    Log::warning('Database query exceeded the configured duration threshold.', [
-                        'connection' => $query->connectionName,
-                        'duration_ms' => $query->time,
-                    ]);
+                    $safeMonitor(static fn () => Log::warning('Database query exceeded the configured duration threshold.', [
+                            'connection' => $query->connectionName,
+                            'duration_ms' => $query->time,
+                        ]),
+                        'medisphere.performance.slow_query_log_failed',
+                    );
                 }
             });
         }
 
         if ($requestTraceEnabled) {
-            Event::listen(RequestHandled::class, static function (RequestHandled $event): void {
-                app(RequestPerformanceTrace::class)->finish($event->request, $event->response);
-            });
-            Event::listen(RequestSending::class, static function (RequestSending $event): void {
-                app(RequestPerformanceTrace::class)->trackVerificationRequest($event->request);
-            });
-            Event::listen(ResponseReceived::class, static function (ResponseReceived $event): void {
-                app(RequestPerformanceTrace::class)->verificationRequestFinished(
-                    $event->request->method(),
-                    $event->request->url(),
-                    statusCode: $event->response->status(),
+            Event::listen(RequestHandled::class, static function (RequestHandled $event) use ($safeMonitor): void {
+                $safeMonitor(
+                    static fn () => app(RequestPerformanceTrace::class)->finish($event->request, $event->response),
+                    'medisphere.performance.finish_failed',
                 );
             });
-            Event::listen(ConnectionFailed::class, static function (ConnectionFailed $event): void {
-                app(RequestPerformanceTrace::class)->verificationRequestFinished(
-                    $event->request->method(),
-                    $event->request->url(),
-                    connectionFailed: true,
+            Event::listen(RequestSending::class, static function (RequestSending $event) use ($safeMonitor): void {
+                $safeMonitor(
+                    static fn () => app(RequestPerformanceTrace::class)->trackVerificationRequest($event->request),
+                    'medisphere.performance.http_trace_failed',
+                );
+            });
+            Event::listen(ResponseReceived::class, static function (ResponseReceived $event) use ($safeMonitor): void {
+                $safeMonitor(static fn () => app(RequestPerformanceTrace::class)->verificationRequestFinished(
+                        $event->request->method(),
+                        $event->request->url(),
+                        statusCode: $event->response->status(),
+                    ),
+                    'medisphere.performance.http_trace_failed',
+                );
+            });
+            Event::listen(ConnectionFailed::class, static function (ConnectionFailed $event) use ($safeMonitor): void {
+                $safeMonitor(static fn () => app(RequestPerformanceTrace::class)->verificationRequestFinished(
+                        $event->request->method(),
+                        $event->request->url(),
+                        connectionFailed: true,
+                    ),
+                    'medisphere.performance.http_trace_failed',
+                );
+            });
+        }
+
+        if ($requestTraceEnabled && config('performance.trace_include_livewire', true)) {
+            \Livewire\Livewire::listen('hydrate', static function () use ($safeMonitor): void {
+                $safeMonitor(
+                    static fn () => app(RequestPerformanceTrace::class)->recordLivewireHydration(),
+                    'medisphere.performance.livewire_trace_failed',
                 );
             });
         }

@@ -4,14 +4,20 @@ namespace App\Services;
 
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 final class RequestPerformanceTrace
 {
     private const MAX_QUERY_FAMILIES = 10;
 
     private bool $active = false;
+
+    private bool $livewireRequest = false;
+
+    private float $sampleRate = 0.0;
 
     private ?int $startedAt = null;
 
@@ -51,20 +57,41 @@ final class RequestPerformanceTrace
 
     private array $pendingVerificationRequests = [];
 
-    public function start(): void
-    {
-        if (! config('performance.request_trace_enabled', false)) {
-            return;
-        }
+    private int $livewireComponentHydrationCount = 0;
 
-        $this->reset();
-        $this->active = true;
-        $this->startedAt = hrtime(true);
+    public function start(?Request $request = null): void
+    {
+        $this->active = false;
+        $this->startedAt = null;
+
+        try {
+            $sampleRate = round(min(1, max(0, (float) config('performance.trace_sample_rate', 0.10))), 4);
+            $this->livewireRequest = $request !== null
+                && app(PerformanceRouteClassifier::class)->isLivewire($request);
+
+            if (! config('performance.request_trace_enabled', false)
+                || ! config('performance.trace_exclude_sensitive', true)
+                || ($this->livewireRequest && ! config('performance.trace_include_livewire', true))
+                || $sampleRate <= 0
+                || random_int(1, 1_000_000) > (int) round($sampleRate * 1_000_000)) {
+                return;
+            }
+
+            $this->reset();
+            $this->active = true;
+            $this->livewireRequest = $request !== null
+                && app(PerformanceRouteClassifier::class)->isLivewire($request);
+            $this->sampleRate = $sampleRate;
+            $this->startedAt = hrtime(true);
+        } catch (Throwable $exception) {
+            $this->active = false;
+            $this->reportMonitoringFailure('medisphere.performance.start_failed', $exception);
+        }
     }
 
     public function recordDatabaseQuery(string $sql, float $durationMs): void
     {
-        if (! $this->active) {
+        if (! $this->active || ! config('performance.trace_include_database', true)) {
             return;
         }
 
@@ -135,6 +162,13 @@ final class RequestPerformanceTrace
         $this->limitsDecided[$grantKey] = true;
     }
 
+    public function recordLivewireHydration(): void
+    {
+        if ($this->active && $this->livewireRequest && config('performance.trace_include_livewire', true)) {
+            $this->livewireComponentHydrationCount++;
+        }
+    }
+
     public function verificationRequestStarted(string $method, string $url): void
     {
         if (! $this->active) {
@@ -191,19 +225,34 @@ final class RequestPerformanceTrace
             return;
         }
 
+        $this->livewireRequest = app(PerformanceRouteClassifier::class)->isLivewire($request);
+        if ($this->livewireRequest && ! config('performance.trace_include_livewire', true)) {
+            $this->active = false;
+
+            return;
+        }
+
+        $routeName = $request->route()?->getName() ?? 'unnamed';
+        $includeDatabase = (bool) config('performance.trace_include_database', true);
+        $recordedAt = now();
         $context = [
-            'route_name' => $request->route()?->getName() ?? 'unnamed',
+            'route_name' => $routeName,
             'method' => $request->method(),
             'status_code' => $response->getStatusCode(),
+            'timestamp' => $recordedAt->toIso8601String(),
+            'module_group' => app(PerformanceRouteClassifier::class)->group($routeName, $this->livewireRequest),
+            'is_livewire' => $this->livewireRequest,
+            'sample_rate' => $this->sampleRate,
             'application_pipeline_duration_ms' => round((hrtime(true) - $this->startedAt) / 1_000_000, 2),
-            'database_query_count' => $this->databaseQueryCount,
-            'database_time_ms' => round($this->databaseTimeMs, 2),
+            'database_query_count' => $includeDatabase ? $this->databaseQueryCount : null,
+            'database_time_ms' => $includeDatabase ? round($this->databaseTimeMs, 2) : null,
             'database_slow_query_count' => $this->slowDatabaseQueryCount,
-            'database_query_family_count' => count($this->databaseQueryFamilies),
-            'database_top_query_families' => $this->topDatabaseQueryFamilies(),
+            'database_query_family_count' => $includeDatabase ? count($this->databaseQueryFamilies) : null,
+            'database_top_query_families' => $includeDatabase ? $this->topDatabaseQueryFamilies() : [],
             'license_state_query_count' => $this->licenseStateQueryCount,
             'deployment_profile_query_count' => $this->deploymentProfileQueryCount,
             'middleware_time_ms' => $this->middlewareTimeMs,
+            'livewire_component_hydration_count' => $this->livewireComponentHydrationCount,
             'module_decision_count' => $this->moduleDecisionCount,
             'module_decision_evaluation_count' => $this->moduleDecisionEvaluationCount,
             'module_decision_cache_hit_count' => $this->moduleDecisionCacheHitCount,
@@ -218,6 +267,26 @@ final class RequestPerformanceTrace
 
         $this->active = false;
         $this->pendingVerificationRequests = [];
+
+        try {
+            DB::table('performance_request_samples')->insert([
+                'route_name' => $routeName,
+                'method' => $context['method'],
+                'module_group' => $context['module_group'],
+                'status_code' => $context['status_code'],
+                'duration_ms' => $context['application_pipeline_duration_ms'],
+                'database_query_count' => $context['database_query_count'],
+                'database_time_ms' => $context['database_time_ms'],
+                'livewire_component_hydration_count' => $this->livewireComponentHydrationCount,
+                'is_livewire' => $this->livewireRequest,
+                'sample_rate' => $this->sampleRate,
+                'query_families' => $includeDatabase ? json_encode($context['database_top_query_families'], JSON_THROW_ON_ERROR) : null,
+                'middleware_time_ms' => json_encode($this->middlewareTimeMs, JSON_THROW_ON_ERROR),
+                'recorded_at' => $recordedAt->toDateTimeString(),
+            ]);
+        } catch (Throwable $exception) {
+            $this->reportMonitoringFailure('medisphere.performance.persistence_failed', $exception);
+        }
 
         Log::info('medisphere.performance.request', $context);
     }
@@ -311,5 +380,17 @@ final class RequestPerformanceTrace
         $this->verificationHttpTimeMs = 0;
         $this->verificationHttpStatuses = [];
         $this->pendingVerificationRequests = [];
+        $this->livewireComponentHydrationCount = 0;
+        $this->sampleRate = 0.0;
+        $this->livewireRequest = false;
+    }
+
+    private function reportMonitoringFailure(string $event, Throwable $exception): void
+    {
+        try {
+            Log::warning($event, ['exception' => $exception::class]);
+        } catch (Throwable) {
+            // Monitoring must not interrupt the request if its logging backend is also unavailable.
+        }
     }
 }

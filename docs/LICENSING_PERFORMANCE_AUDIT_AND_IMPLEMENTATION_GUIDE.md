@@ -79,6 +79,10 @@ A trace at 12:24 on 20 December 2026 recorded `admin.users.create` at 2,693.02 m
 
 The route differs from the earlier `admin.users.index` sample, so its latency is not a direct before/after comparison. The new `branding.logo` sample returned 200 in 169.56 ms with nine database queries totaling 14.77 ms, three license-state reads, and one profile read. Both observations are single requests; use repeated warmed samples before drawing conclusions about typical latency.
 
+A follow-up `branding.logo` trace at 19:03 on 20 December recorded HTTP 200 in 332.98 ms, with nine database queries totaling 23.20 ms and no query exceeding the configured slow-query threshold. It retained three license-state reads and one deployment-profile read, with one module-decision evaluation and four cache hits. The exclusive central-license and installation-module middleware timings were 0.05 ms and 5.59 ms, respectively, and no remote verification request occurred. The query families were session reads/updates and license/profile lookups; the trace contained no `modules` query family.
+
+A repeated follow-up at 19:09 recorded HTTP 200 in 381.83 ms, with nine database queries totaling 26.87 ms and no slow queries. It matched the earlier result: three license-state reads, one profile read, one module-decision evaluation, four cache hits, 0.08 ms central-license middleware, 7.18 ms installation-module middleware, and no remote verification. The result confirms consistency for this low-cost route, not a representative value for dashboard or user-administration latency.
+
 The remaining 913 database queries on the user-creation page warrant investigation. That sample predates query-family aggregation, so it does not identify their source. Query-family aggregation is now implemented in the opt-in request trace. After deploying this version, capture `admin.users.create` again and compare the highest cumulative-time families; do not log raw SQL, bindings, form values, or user data.
 
 ### Remaining module query family and sidebar fix
@@ -90,6 +94,61 @@ The matching application path is sidebar rendering under strict entitlement enfo
 The fix now eager-loads `roles.permissions.entitlementModule` and `temporaryPermissions.permission.entitlementModule` when building the sidebar, and the entitlement service consumes that relation. A focused regression test exercises strict permission checks across multiple sidebar modules and asserts that module-table reads stay bounded. It preserves per-request entitlement decisions and the existing permission checks; it does not cache authorization between requests.
 
 The client trace does not include whether strict enforcement was enabled, so this code-path attribution is strongest when it is. Deploy the fix, then capture several warmed `admin.users.create` traces with `database_top_query_families`, evaluation/cache-hit counters, and route status. If the `modules` family remains high, report the deployment's strict-enforcement setting as a boolean and the new query-family counts; do not include environment secrets or raw SQL.
+
+## Performance Intelligence: sampled route analysis
+
+The application now persists sampled request metadata and provides an Artisan report, reusing the existing `TraceRequestPerformance` middleware and `RequestPerformanceTrace` service. This is disabled by default. It records only named route, method, status, duration, optional database counts/times and query-family fingerprints, logical group, Livewire flag/hydration count, sample probability, middleware timings, and timestamp. It does not record URL/path parameters, request/response bodies, patient/user identifiers, session IDs, SQL text/bindings, component names, or licensing payloads.
+
+### Installation and configuration
+
+1. Deploy the migration and code, then run `php artisan migrate --force`.
+2. Set `PERFORMANCE_REQUEST_TRACE_ENABLED=true` and choose a sampling rate, for example `PERFORMANCE_TRACE_SAMPLE_RATE=0.10`. Sampling rate is clamped to 0–1 and stored at four-decimal precision. A 0.10 rate means each eligible request has a 10% inclusion probability.
+3. Keep `PERFORMANCE_TRACE_EXCLUDE_SENSITIVE=true`. If it is false, telemetry collection fails closed and records nothing; sensitive fields are never collected by this feature.
+4. Configure retention and collection switches as appropriate. Rebuild cached configuration using the deployment's normal procedure.
+5. Ensure Laravel's scheduler runs (`php artisan schedule:run` from the normal once-per-minute scheduler). `performance:prune` runs daily and removes samples older than the configured retention.
+6. Disable tracing after collecting enough data; historical samples remain available until retention cleanup.
+
+Supported settings (also listed in `.env.example`):
+
+| Environment variable | Default | Behavior |
+|---|---:|---|
+| `PERFORMANCE_REQUEST_TRACE_ENABLED` | `false` | Enables request sampling and metadata logging/persistence. |
+| `PERFORMANCE_TRACE_SAMPLE_RATE` | `0.10` | Inclusion probability from 0 to 1. |
+| `PERFORMANCE_TRACE_RETENTION_DAYS` | `7` | Retention window, minimum one day. |
+| `PERFORMANCE_TRACE_INCLUDE_DATABASE` | `true` | Collects query count/time and the top query-family fingerprints. When false, database metrics are null/not collected. |
+| `PERFORMANCE_TRACE_INCLUDE_LIVEWIRE` | `true` | Includes Livewire update requests. When false, they are not sampled. |
+| `PERFORMANCE_TRACE_EXCLUDE_SENSITIVE` | `true` | Required privacy guard. False disables collection. |
+
+### Commands
+
+```text
+php artisan performance:report
+php artisan performance:report --period=24h
+php artisan performance:report --group=pharmacy
+php artisan performance:report --sort=p95
+php artisan performance:report --sort=total-time
+php artisan performance:report --outliers=10
+php artisan performance:prune
+```
+
+`--period` accepts a positive integer followed by `m`, `h`, or `d` (maximum 365 days); the default is `24h`. Reports can only analyze retained rows. `--group` accepts the group key or label: `core-dashboard`, `patients`, `pharmacy`, `clinic`, `laboratory`, `billing`, `administration`, or `livewire`. `--sort` chooses which ranking is shown first; all five rankings are still printed. `--outliers` controls how many routes appear in each ranking (1–100).
+
+Route groups are inferred from stable route-name segments, not URL paths. Livewire update requests are grouped under `Livewire` and the stored route is the Livewire update route; full-page Livewire component routes are also detected from the route action, but the component class name is never stored. This deliberately avoids using Referer, page paths, component names, or Livewire payloads to infer the originating page. A Livewire update's parent-page attribution is therefore not available.
+
+The report shows observed sample count separately from estimated request count. Estimated request volume and totals use each record's inverse sampling probability (`1 / sample_rate`); latency average, p50, and p95 use weighted observations. The estimates are approximate, especially for routes with few samples or a changing traffic mix. Routes below five observed samples are explicitly flagged and their percentile rankings should be treated as directional.
+
+Rankings include p95 latency, estimated cumulative request-processing time, estimated database execution time, estimated database query count, and slowest Livewire updates. Query families use operation/table labels and app-keyed HMAC fingerprints only. Signals are heuristics: repeated SELECT families (10+ on average per request) are flagged as possible N+1 patterns; repeated lower-count families, query families with high cumulative/max time, middleware averaging at least 50 ms, measured licensing middleware overhead, routes with high volume and latency, and Livewire updates with multiple component hydrations/high latency are also called out. These do not prove an N+1 or identify a specific SQL statement; inspect the route and query plans before changing code.
+
+Request duration includes Laravel application work through response handling, including server-side controller and view/Livewire rendering. It excludes PHP bootstrap, network transfer, asset loading, and browser paint/LCP. Browser-visible rendering still needs client-side measurements; this report distinguishes server-side route bottlenecks but cannot diagnose slow CSS/JavaScript or client rendering.
+
+Monitoring writes occur after the measured sample is assembled, so the sample's own database insert is excluded from its query count/time and measured duration. Persistence/logging errors are isolated from application requests and emit a metadata-only warning where possible. If the report says the sample table is missing, run migrations; if it is empty, check the trace enable flag, exclusion guard, sample rate, Livewire/database switches, and that eligible requests occurred in the selected retained period.
+
+### Implementation stages and validation
+
+1. **Configuration and privacy-safe storage:** sampling, collection switches, indexed retention schema, and route grouping; verified by migration execution under SQLite, config/sampling, privacy, and group-classification tests.
+2. **Collection and isolation:** existing trace extended for metadata persistence and Livewire hydration counts; verified by Livewire update/full-page detection and persistence-failure-isolation tests, plus the existing trace tests.
+3. **Analysis and commands:** weighted route/group aggregates, percentiles, rankings, signals, and pruning; verified by weighting, empty/insufficient data, recommendation, option-validation, and retention tests.
+4. **Overall verification:** focused performance-intelligence, existing trace, and role/module suites passed: 27 tests / 127 assertions. The complete `CentralLicensingTest` run had 48 passes and one previously observed unrelated activation breadcrumb glyph assertion failure. Pint and whitespace checks passed; migration SQL was also verified with `--pretend`.
 
 ## Findings
 

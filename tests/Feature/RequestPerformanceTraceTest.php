@@ -16,6 +16,7 @@ class RequestPerformanceTraceTest extends TestCase
     {
         config([
             'performance.request_trace_enabled' => true,
+            'performance.trace_sample_rate' => 1,
             'performance.database_query_threshold_ms' => 10,
             'kernelbridge-licensing.api_url' => 'https://licensing.test/api/v1',
         ]);
@@ -90,6 +91,7 @@ class RequestPerformanceTraceTest extends TestCase
     {
         config([
             'performance.request_trace_enabled' => true,
+            'performance.trace_sample_rate' => 1,
             'central_licensing.enabled' => true,
         ]);
         Log::spy();
