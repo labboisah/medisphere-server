@@ -3,9 +3,21 @@
 namespace App\Services;
 
 use Illuminate\Http\Request;
+use Livewire\Component;
 
 final class PerformanceRouteClassifier
 {
+    private const GROUP_LABELS = [
+        'core-dashboard' => 'Core and Dashboard',
+        'patients' => 'Patients',
+        'pharmacy' => 'Pharmacy',
+        'clinic' => 'Clinic',
+        'laboratory' => 'Laboratory',
+        'billing' => 'Billing',
+        'administration' => 'Administration',
+        'livewire' => 'Livewire',
+    ];
+
     public function isLivewire(Request $request): bool
     {
         if ($request->hasHeader('X-Livewire')
@@ -17,7 +29,7 @@ final class PerformanceRouteClassifier
 
         return is_string($action)
             && class_exists($action)
-            && is_subclass_of($action, \Livewire\Component::class);
+            && is_subclass_of($action, Component::class);
     }
 
     public function group(?string $routeName, bool $isLivewire = false): string
@@ -52,7 +64,7 @@ final class PerformanceRouteClassifier
         $normalized = strtolower(trim($group));
         $normalized = preg_replace('/[\s_]+/', '-', $normalized) ?? $normalized;
 
-        foreach ((array) config('performance.trace_groups', []) as $key => $label) {
+        foreach ($this->groups() as $key => $label) {
             $normalizedLabel = preg_replace('/[\s_]+/', '-', strtolower($label)) ?? strtolower($label);
             if ($normalized === $key || $normalized === $normalizedLabel) {
                 return $key;
@@ -64,7 +76,12 @@ final class PerformanceRouteClassifier
 
     public function label(string $group): string
     {
-        return (string) (config("performance.trace_groups.$group") ?? 'Core and Dashboard');
+        return (string) ($this->groups()[$group] ?? self::GROUP_LABELS['core-dashboard']);
+    }
+
+    private function groups(): array
+    {
+        return array_replace(self::GROUP_LABELS, (array) config('performance.trace_groups', []));
     }
 
     private function matches(string $route, array $prefixes): bool

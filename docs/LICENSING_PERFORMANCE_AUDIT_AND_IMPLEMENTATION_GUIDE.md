@@ -104,7 +104,7 @@ The application now persists sampled request metadata and provides an Artisan re
 1. Deploy the migration and code, then run `php artisan migrate --force`.
 2. Set `PERFORMANCE_REQUEST_TRACE_ENABLED=true` and choose a sampling rate, for example `PERFORMANCE_TRACE_SAMPLE_RATE=0.10`. Sampling rate is clamped to 0–1 and stored at four-decimal precision. A 0.10 rate means each eligible request has a 10% inclusion probability.
 3. Keep `PERFORMANCE_TRACE_EXCLUDE_SENSITIVE=true`. If it is false, telemetry collection fails closed and records nothing; sensitive fields are never collected by this feature.
-4. Configure retention and collection switches as appropriate. Rebuild cached configuration using the deployment's normal procedure.
+4. Configure retention and collection switches as appropriate. If the deployment uses cached configuration, run `php artisan config:clear` and rebuild it with `php artisan config:cache` after changing these settings. Group aliases also have a code-level fallback so an older cache does not reject supported groups.
 5. Ensure Laravel's scheduler runs (`php artisan schedule:run` from the normal once-per-minute scheduler). `performance:prune` runs daily and removes samples older than the configured retention.
 6. Disable tracing after collecting enough data; historical samples remain available until retention cleanup.
 

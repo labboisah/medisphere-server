@@ -6,13 +6,14 @@ use App\Services\PerformanceReportService;
 use App\Services\PerformanceRouteClassifier;
 use App\Services\RequestPerformanceTrace;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Routing\Route as RoutingRoute;
-use Tests\TestCase;
+use Livewire\Component;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
 
 class PerformanceIntelligenceTest extends TestCase
 {
@@ -59,8 +60,7 @@ class PerformanceIntelligenceTest extends TestCase
 
         Log::shouldHaveReceived('info')
             ->once()
-            ->with('medisphere.performance.request', \Mockery::on(fn (array $context): bool =>
-                $context['route_name'] === 'patients.show'
+            ->with('medisphere.performance.request', \Mockery::on(fn (array $context): bool => $context['route_name'] === 'patients.show'
                 && $context['module_group'] === 'patients'
                 && $context['database_query_count'] === 1
                 && $context['is_livewire'] === false
@@ -155,6 +155,10 @@ class PerformanceIntelligenceTest extends TestCase
         $this->assertSame('pharmacy', $classifier->normalizeGroup('Pharmacy'));
         $this->assertSame('core-dashboard', $classifier->normalizeGroup('Core and Dashboard'));
         $this->assertNull($classifier->normalizeGroup('unknown'));
+
+        config(['performance.trace_groups' => []]);
+        $this->assertSame('pharmacy', $classifier->normalizeGroup('pharmacy'));
+        $this->assertSame('Pharmacy', $classifier->label('pharmacy'));
 
         $request = Request::create('/dashboard');
         $livewireRoute = new RoutingRoute('GET', '/dashboard', PerformanceTestLivewireComponent::class);
@@ -343,6 +347,4 @@ class PerformanceIntelligenceTest extends TestCase
     }
 }
 
-class PerformanceTestLivewireComponent extends \Livewire\Component
-{
-}
+class PerformanceTestLivewireComponent extends Component {}
