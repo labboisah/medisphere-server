@@ -45,6 +45,34 @@ The first optimization is now implemented: `ProductEntitlementService` is reques
 
 The client needs to deploy this change before comparing traces. Expected evidence is a large reduction in license-state/profile query counts on repeated module checks, with the same route outcomes and a fresh evaluation on the next request. Do not infer the final latency improvement until measured. If total dashboard time remains high, investigate the remaining database queries and rendering costs separately.
 
+### Additional pre-optimization sample: user administration and due verification
+
+A trace at 11:32 on 20 December 2026 recorded `admin.users.index` at 11,908.8 ms, with 4,534 database queries totaling 2,893.3 ms, 2,985 license-state reads, 995 deployment-profile reads, and 993 module-decision calls across 20 unique modules. It also recorded one successful KernelBridge verification request taking 1,841.66 ms. The subsequent `branding.logo` trace had 25 database queries, 15 license-state reads, and five profile reads.
+
+This record predates the 12:06 follow-up sample and lacks the newer evaluation/cache-hit fields, so it is a useful pre-optimization route sample, not evidence that the new memoization failed. It shows the same repeated local module-check pattern on the user-administration page. The single successful verification call is a separate, synchronous cost: it may occur when verification becomes due under the 15-minute interval. It should not be confused with the hundreds of repeated local module evaluations.
+
+After updating the client, capture `admin.users.index` again both when verification is not due and, in a controlled test, when it is due. Expect one verification HTTP attempt only in the due case, and request-local module evaluations near the number of unique modules, with the rest recorded as cache hits. The old middleware timing fields in this record included downstream response work and should not be used to attribute time to either middleware.
+
+### Client follow-up after request-scoped memoization
+
+A follow-up sample received on 20 December 2026 shows the expected reduction. The original and follow-up are individual requests from the same client, not repeated-run percentiles or a controlled load test.
+
+| Route / metric | Before | After | Change |
+|---|---:|---:|---:|
+| `dashboard` application pipeline | 28,570.32 ms | 2,277.03 ms | -92.0% |
+| `dashboard` database queries | 13,494 | 1,718 | -87.3% |
+| `dashboard` cumulative database time | 10,203.18 ms | 1,030.83 ms | -89.9% |
+| `dashboard` license-state reads | 8,896 | 64 | -99.3% |
+| `dashboard` deployment-profile reads | 2,967 | 23 | -99.2% |
+| `dashboard` module decision evaluations | Not recorded | 20 | 20 unique decisions |
+| `dashboard` module decision cache hits | Not recorded | 2,944 | 2,944 reused decisions |
+| `branding.logo` database queries | 25 | 9 | -64.0% |
+| `branding.logo` cumulative database time | 26.06 ms | 17.26 ms | -33.8% |
+
+Both post-change routes returned HTTP 200, and neither made a remote verification request. The new middleware timings are now exclusive: the dashboard reported 33.39 ms in central-license middleware and 1.86 ms in module middleware. This supports the finding that local repeated entitlement work was the principal issue in the original dashboard sample.
+
+The optimization delivered a large improvement, but the dashboard still executes 1,718 database queries and spends about 1.03 seconds in database calls. The next step is to identify the remaining query-heavy dashboard/rendering paths without logging raw SQL, bindings, patient data, or other sensitive values. Capture several warmed dashboard samples and representative Livewire updates, then add temporary safe query fingerprints or targeted query-family counters in a controlled environment. Set targets from repeated measurements rather than treating this pair of samples as a production SLO.
+
 ## Findings
 
 ### 1. License verification is invoked on eligible requests
