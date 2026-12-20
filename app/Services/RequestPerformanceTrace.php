@@ -9,6 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class RequestPerformanceTrace
 {
+    private const MAX_QUERY_FAMILIES = 10;
+
     private bool $active = false;
 
     private ?int $startedAt = null;
@@ -16,6 +18,8 @@ final class RequestPerformanceTrace
     private int $databaseQueryCount = 0;
 
     private float $databaseTimeMs = 0;
+
+    private array $databaseQueryFamilies = [];
 
     private int $slowDatabaseQueryCount = 0;
 
@@ -78,6 +82,22 @@ final class RequestPerformanceTrace
         if (str_contains($sql, 'kernelbridge_deployment_profiles')) {
             $this->deploymentProfileQueryCount++;
         }
+
+        $family = $this->databaseQueryFamily($sql);
+        $key = $family['operation'].'|'.implode(',', $family['tables']).'|'.$family['fingerprint'];
+        if (! isset($this->databaseQueryFamilies[$key])) {
+            $this->databaseQueryFamilies[$key] = $family + [
+                'count' => 0,
+                'total_time_ms' => 0.0,
+                'max_time_ms' => 0.0,
+            ];
+        }
+        $this->databaseQueryFamilies[$key]['count']++;
+        $this->databaseQueryFamilies[$key]['total_time_ms'] += $durationMs;
+        $this->databaseQueryFamilies[$key]['max_time_ms'] = max(
+            $this->databaseQueryFamilies[$key]['max_time_ms'],
+            $durationMs,
+        );
     }
 
     public function recordMiddlewareDuration(string $middleware, int $durationNanoseconds): void
@@ -179,6 +199,8 @@ final class RequestPerformanceTrace
             'database_query_count' => $this->databaseQueryCount,
             'database_time_ms' => round($this->databaseTimeMs, 2),
             'database_slow_query_count' => $this->slowDatabaseQueryCount,
+            'database_query_family_count' => count($this->databaseQueryFamilies),
+            'database_top_query_families' => $this->topDatabaseQueryFamilies(),
             'license_state_query_count' => $this->licenseStateQueryCount,
             'deployment_profile_query_count' => $this->deploymentProfileQueryCount,
             'middleware_time_ms' => $this->middlewareTimeMs,
@@ -217,10 +239,63 @@ final class RequestPerformanceTrace
         return hash('sha256', strtoupper($method).'|'.strtolower($requestHost).'|'.$path);
     }
 
+    /**
+     * @return array{operation: string, tables: list<string>, fingerprint: string}
+     */
+    private function databaseQueryFamily(string $sql): array
+    {
+        $normalized = preg_replace("/'(?:''|\\\\.|[^'])*'/s", '?', $sql) ?? $sql;
+        $normalized = preg_replace('/--[^\r\n]*|#[^\r\n]*|\/\*.*?\*\//s', ' ', $normalized) ?? $normalized;
+        $normalized = preg_replace('/(?<![A-Za-z0-9_$])\d+(?:\.\d+)?(?![A-Za-z0-9_$])/', '?', $normalized) ?? $normalized;
+        $normalized = preg_replace('/\s+/', ' ', strtolower(trim($normalized))) ?? strtolower(trim($normalized));
+
+        preg_match('/^\s*(select|insert|update|delete|replace|create|alter|drop|truncate|with)\b/i', $normalized, $operationMatch);
+        $operation = strtoupper($operationMatch[1] ?? 'OTHER');
+
+        preg_match_all(
+            '~\b(?:from|join|update|into|table)\s+(?:`([^`]+)`|"([^"]+)"|([A-Za-z0-9_$]+))(?:\s*\.\s*(?:`([^`]+)`|"([^"]+)"|([A-Za-z0-9_$]+)))?~i',
+            $normalized,
+            $matches,
+            PREG_SET_ORDER,
+        );
+        $tables = [];
+        foreach ($matches as $match) {
+            $table = $match[4] ?? $match[5] ?? $match[6] ?? $match[1] ?? $match[2] ?? $match[3] ?? null;
+            if (is_string($table) && preg_match('/^[A-Za-z0-9_$]+$/', $table)) {
+                $tables[] = strtolower($table);
+            }
+        }
+        $tables = array_values(array_unique($tables));
+        sort($tables);
+
+        return [
+            'operation' => $operation,
+            'tables' => $tables,
+            'fingerprint' => substr(hash_hmac('sha256', $normalized, (string) config('app.key')), 0, 16),
+        ];
+    }
+
+    /**
+     * @return list<array{operation: string, tables: list<string>, fingerprint: string, count: int, total_time_ms: float, max_time_ms: float}>
+     */
+    private function topDatabaseQueryFamilies(): array
+    {
+        $families = $this->databaseQueryFamilies;
+        uasort($families, static fn (array $left, array $right): int => $right['total_time_ms'] <=> $left['total_time_ms']);
+
+        return array_values(array_map(static function (array $family): array {
+            $family['total_time_ms'] = round($family['total_time_ms'], 2);
+            $family['max_time_ms'] = round($family['max_time_ms'], 2);
+
+            return $family;
+        }, array_slice($families, 0, self::MAX_QUERY_FAMILIES)));
+    }
+
     private function reset(): void
     {
         $this->databaseQueryCount = 0;
         $this->databaseTimeMs = 0;
+        $this->databaseQueryFamilies = [];
         $this->slowDatabaseQueryCount = 0;
         $this->licenseStateQueryCount = 0;
         $this->deploymentProfileQueryCount = 0;

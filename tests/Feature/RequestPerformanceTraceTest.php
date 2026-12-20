@@ -25,6 +25,7 @@ class RequestPerformanceTraceTest extends TestCase
         $trace->start();
         $trace->recordDatabaseQuery('select * from `kernelbridge_license_states` where id = ?', 15.5);
         $trace->recordDatabaseQuery('select * from users where email = ?', 4);
+        $trace->recordDatabaseQuery("select * from users where email = 'sensitive@example.test'", 2);
         $trace->recordMiddlewareDuration('central_license', 2_500_000);
         $trace->recordModuleDecision('pharmacy');
         $trace->recordModuleDecision('pharmacy', cacheHit: true);
@@ -48,9 +49,14 @@ class RequestPerformanceTraceTest extends TestCase
                 return $context['route_name'] === 'unnamed'
                     && $context['method'] === 'GET'
                     && $context['status_code'] === 200
-                    && $context['database_query_count'] === 2
+                    && $context['database_query_count'] === 3
                     && $context['database_slow_query_count'] === 1
                     && $context['license_state_query_count'] === 1
+                    && $context['database_query_family_count'] === 2
+                    && count($context['database_top_query_families']) === 2
+                    && $context['database_top_query_families'][0]['operation'] === 'SELECT'
+                    && $context['database_top_query_families'][0]['tables'] === ['kernelbridge_license_states']
+                    && $context['database_top_query_families'][0]['count'] === 1
                     && $context['module_decision_count'] === 2
                     && $context['module_decision_evaluation_count'] === 1
                     && $context['module_decision_cache_hit_count'] === 1
@@ -61,7 +67,9 @@ class RequestPerformanceTraceTest extends TestCase
                     && $context['verification_http_status_counts'] === [200 => 1, 503 => 1]
                     && ! str_contains($encodedContext, 'private-id')
                     && ! str_contains($encodedContext, 'private-value')
+                    && ! str_contains($encodedContext, 'sensitive@example.test')
                     && ! str_contains($encodedContext, 'select *')
+                    && ! str_contains($encodedContext, 'email')
                     && ! array_key_exists('path', $context);
             }));
     }
