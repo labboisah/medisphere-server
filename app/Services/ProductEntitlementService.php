@@ -136,8 +136,8 @@ final class ProductEntitlementService implements EntitlementLimitProvider, Modul
             return $mappedModule;
         }
 
-        $module = $permission->relationLoaded('module')
-            ? $permission->module
+        $module = $permission->relationLoaded('entitlementModule')
+            ? $permission->getRelation('entitlementModule')
             : Module::query()->find($permission->module_id);
         $licenseModule = $module?->license_module;
         $capabilities = (array) config('entitlement_framework.module_capabilities', []);

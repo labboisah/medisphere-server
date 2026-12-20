@@ -28,11 +28,11 @@ class SidebarService
         if (Schema::hasTable('roles') && Schema::hasTable('role_user')) {
             $relations[] = 'roles';
             if (Schema::hasTable('permissions') && Schema::hasTable('role_permission')) {
-                $relations[] = 'roles.permissions';
+                $relations[] = 'roles.permissions.entitlementModule';
             }
         }
         if (Schema::hasTable('temporary_permissions') && Schema::hasTable('permissions')) {
-            $relations[] = 'temporaryPermissions.permission';
+            $relations[] = 'temporaryPermissions.permission.entitlementModule';
         }
         if (Schema::hasTable('module_user_access')) {
             $relations[] = 'moduleAccess';

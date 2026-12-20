@@ -81,6 +81,16 @@ The route differs from the earlier `admin.users.index` sample, so its latency is
 
 The remaining 913 database queries on the user-creation page warrant investigation. That sample predates query-family aggregation, so it does not identify their source. Query-family aggregation is now implemented in the opt-in request trace. After deploying this version, capture `admin.users.create` again and compare the highest cumulative-time families; do not log raw SQL, bindings, form values, or user data.
 
+### Remaining module query family and sidebar fix
+
+A later `admin.users.create` trace at 12:32 on 20 December recorded 1,450.53 ms application-pipeline time and 913 database queries / 612.07 ms cumulative database time. The largest query family was `SELECT` from `modules`: 798 calls and 500.89 ms total. Licensing middleware accounted for only 15.70 ms and installation-module middleware 0.69 ms; 20 of 1,526 module-decision calls were evaluations and 1,506 were request-local cache hits. There was no remote verification request.
+
+The matching application path is sidebar rendering under strict entitlement enforcement: each menu item checks the user's assigned permissions, and `ProductEntitlementService::permissionModule()` resolves each permission's `module_id`. The sidebar already eager-loaded role permissions, but not their related entitlement module, so permission checks could repeat module lookups across menu items. `Permission` also has a legacy string attribute named `module`, so the eager-loaded Eloquent relation uses the non-conflicting `entitlementModule` name.
+
+The fix now eager-loads `roles.permissions.entitlementModule` and `temporaryPermissions.permission.entitlementModule` when building the sidebar, and the entitlement service consumes that relation. A focused regression test exercises strict permission checks across multiple sidebar modules and asserts that module-table reads stay bounded. It preserves per-request entitlement decisions and the existing permission checks; it does not cache authorization between requests.
+
+The client trace does not include whether strict enforcement was enabled, so this code-path attribution is strongest when it is. Deploy the fix, then capture several warmed `admin.users.create` traces with `database_top_query_families`, evaluation/cache-hit counters, and route status. If the `modules` family remains high, report the deployment's strict-enforcement setting as a boolean and the new query-family counts; do not include environment secrets or raw SQL.
+
 ## Findings
 
 ### 1. License verification is invoked on eligible requests

@@ -9,6 +9,8 @@ use App\Http\Middleware\EnsureCentralLicense;
 use App\Http\Middleware\EnsureInstallationModules;
 use App\Livewire\Admin\InstallationSetup;
 use App\Livewire\Dashboard;
+use App\Models\Module;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Providers\CentralLicensingServiceProvider;
@@ -376,6 +378,98 @@ class CentralLicensingTest extends TestCase
 
         $this->activateWithFramework([], ['pharmacy']);
         $this->assertFalse(app(ProductEntitlementService::class)->moduleDecision('pharmacy')['allowed']);
+    }
+
+    public function test_sidebar_eager_loads_permission_modules_in_strict_entitlement_mode(): void
+    {
+        config(['entitlement_framework.strict_enforcement' => true]);
+        $this->activateWithFramework([
+            'medisphere.module.access_control' => ['type' => 'capability', 'enabled' => true],
+        ], []);
+
+        Schema::create('modules', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('label')->nullable();
+            $table->string('route');
+            $table->string('icon')->nullable();
+            $table->string('group')->nullable();
+            $table->string('sidebar_group')->nullable();
+            $table->json('sidebar_patterns')->nullable();
+            $table->string('license_module')->nullable();
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->boolean('is_active')->default(true);
+            $table->boolean('is_sidebar_visible')->default(true);
+            $table->timestamps();
+        });
+        Schema::create('module_role', function (Blueprint $table): void {
+            $table->unsignedBigInteger('module_id');
+            $table->unsignedBigInteger('role_id');
+        });
+        Schema::create('permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('module')->nullable();
+            $table->unsignedBigInteger('module_id')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('role_permission', function (Blueprint $table): void {
+            $table->unsignedBigInteger('role_id');
+            $table->unsignedBigInteger('permission_id');
+        });
+        Schema::create('temporary_permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('granted_by');
+            $table->text('reason')->nullable();
+            $table->dateTime('expires_at');
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        $role = Role::create(['name' => 'administrator']);
+        $user = User::create(['name' => 'Administrator', 'email' => 'sidebar-admin@example.test', 'password' => 'password']);
+        $user->syncRoles([$role->id]);
+
+        for ($moduleIndex = 0; $moduleIndex < 4; $moduleIndex++) {
+            $module = Module::create([
+                'name' => "sidebar_module_$moduleIndex",
+                'label' => "Sidebar Module $moduleIndex",
+                'route' => 'admin.users.create',
+                'license_module' => 'access_control',
+                'sidebar_group' => 'administration',
+            ]);
+            $module->roles()->attach($role->id);
+
+            for ($permissionIndex = 0; $permissionIndex < 8; $permissionIndex++) {
+                $permission = Permission::create([
+                    'name' => "user.permission_{$moduleIndex}_{$permissionIndex}",
+                    'module' => 'administration',
+                    'module_id' => $module->id,
+                ]);
+                DB::table('role_permission')->insert([
+                    'role_id' => $role->id,
+                    'permission_id' => $permission->id,
+                ]);
+            }
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $groups = app(SidebarService::class)->groupsFor($user);
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $moduleQueries = collect($queries)
+            ->filter(fn (array $query): bool => preg_match('/\bfrom\s+[`"]?modules[`"]?(?:\s|$)/i', $query['query']) === 1);
+
+        $this->assertSame(
+            1,
+            collect($groups)->flatMap(fn (array $group) => $group['items'])->count(),
+        );
+        $this->assertGreaterThan(0, $moduleQueries->count());
+        $this->assertLessThanOrEqual(3, $moduleQueries->count());
     }
 
     public function test_strict_permission_and_role_checks_require_signed_capabilities(): void
